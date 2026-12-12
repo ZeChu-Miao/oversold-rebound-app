@@ -10,7 +10,7 @@ from typing import Dict, List, Optional
 from apscheduler.schedulers.background import BackgroundScheduler
 from apscheduler.triggers.cron import CronTrigger
 from fastapi import Depends, FastAPI, Header, HTTPException, Query
-from fastapi.responses import FileResponse, HTMLResponse
+from fastapi.responses import FileResponse, HTMLResponse, PlainTextResponse
 from fastapi.staticfiles import StaticFiles
 
 from pipeline.src.storage import load_existing_data
@@ -20,6 +20,7 @@ from .jobs import (
     run_authoritative_daily_verify,
     run_fast_daily_snapshot_and_push,
 )
+from .wecom_crypto import verify_and_decrypt_wecom_echostr
 
 logging.basicConfig(
     level=logging.INFO,
@@ -108,6 +109,37 @@ def create_app(config: Optional[ServerConfig] = None) -> FastAPI:
             "latestDate": manifest.get("latestDate", ""),
             "tradingDays": len(manifest.get("tradingDates", [])),
         }
+
+    @app.get("/wecom/callback", response_class=PlainTextResponse)
+    def wecom_callback_verify(
+        msg_signature: str = Query(...),
+        timestamp: str = Query(...),
+        nonce: str = Query(...),
+        echostr: str = Query(...),
+    ) -> PlainTextResponse:
+        if not cfg.wecom_callback_token or not cfg.wecom_encoding_aes_key:
+            raise HTTPException(
+                status_code=503,
+                detail="WECOM_CALLBACK_TOKEN and WECOM_ENCODING_AES_KEY are not configured",
+            )
+        try:
+            plain = verify_and_decrypt_wecom_echostr(
+                token=cfg.wecom_callback_token,
+                encoding_aes_key=cfg.wecom_encoding_aes_key,
+                corp_id=cfg.wecom_corp_id,
+                msg_signature=msg_signature,
+                timestamp=timestamp,
+                nonce=nonce,
+                echostr=echostr,
+            )
+        except Exception as exc:
+            logger.warning("WeCom callback verification failed: %s", exc)
+            raise HTTPException(status_code=403, detail="Invalid WeCom callback signature") from exc
+        return PlainTextResponse(content=plain)
+
+    @app.post("/wecom/callback", response_class=PlainTextResponse)
+    def wecom_callback_event() -> PlainTextResponse:
+        return PlainTextResponse(content="success")
 
     @app.get("/", response_class=HTMLResponse, dependencies=[Depends(verify_access)])
     def review_page() -> FileResponse:

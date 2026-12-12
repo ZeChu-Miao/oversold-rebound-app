@@ -1,10 +1,13 @@
 from __future__ import annotations
 
+import base64
+import struct
 import tempfile
 import unittest
 from pathlib import Path
 from unittest.mock import patch
 
+from cryptography.hazmat.primitives.ciphers import Cipher, algorithms, modes
 from fastapi.testclient import TestClient
 
 from pipeline.src.screener import DailyBar
@@ -19,6 +22,7 @@ from server.notifier import (
     render_wecom_text_chunks,
     tonghuashun_stock_url,
 )
+from server.wecom_crypto import compute_wecom_signature
 
 
 def make_test_config(data_dir: Path) -> ServerConfig:
@@ -30,6 +34,8 @@ def make_test_config(data_dir: Path) -> ServerConfig:
         wecom_agent_id="",
         wecom_secret="",
         wecom_to_user="@all",
+        wecom_callback_token="",
+        wecom_encoding_aes_key="",
         pushplus_token="dummy-pushplus-token",
         wxpusher_app_token="",
         wxpusher_uid="",
@@ -243,6 +249,73 @@ class FastApiEndpointTests(unittest.TestCase):
             self.assertEqual(payload["consecutiveCount"], 1)
             self.assertEqual(payload["oneLineCount"], 1)
             self.assertEqual(payload["stocks"][0]["code"], "000002")
+
+    def test_wecom_callback_url_verification_roundtrip(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            corp_id = "ww1234567890abcdef"
+            cb_token = "myCallbackToken123"
+            raw_aes_key = b"0123456789abcdef0123456789abcdef"  # 32 bytes
+            encoding_aes_key = base64.b64encode(raw_aes_key).decode("ascii").rstrip("=")
+            expected_echo = "9876543210123456789"
+
+            # Build official WeCom AES-256-CBC encrypted echostr
+            msg_bytes = expected_echo.encode("utf-8")
+            plain = b"R" * 16 + struct.pack("!I", len(msg_bytes)) + msg_bytes + corp_id.encode("utf-8")
+            pad_len = 32 - (len(plain) % 32)
+            plain_padded = plain + bytes([pad_len] * pad_len)
+            cipher = Cipher(algorithms.AES(raw_aes_key), modes.CBC(raw_aes_key[:16]))
+            encryptor = cipher.encryptor()
+            echostr = base64.b64encode(encryptor.update(plain_padded) + encryptor.finalize()).decode("ascii")
+
+            timestamp = "1700000000"
+            nonce = "randomnonce"
+            sig = compute_wecom_signature(cb_token, timestamp, nonce, echostr)
+
+            cfg = ServerConfig(
+                data_dir=Path(tmp),
+                public_base_url="http://123.206.213.35:8080",
+                access_token="secret123",
+                wecom_corp_id=corp_id,
+                wecom_agent_id="1000002",
+                wecom_secret="sec",
+                wecom_to_user="@all",
+                wecom_callback_token=cb_token,
+                wecom_encoding_aes_key=encoding_aes_key,
+                pushplus_token="",
+                wxpusher_app_token="",
+                wxpusher_uid="",
+                serverchan_sendkey="",
+                daily_push_hour=15,
+                daily_push_minute=15,
+                daily_verify_hour=18,
+                daily_verify_minute=30,
+                baostock_workers=2,
+                enable_scheduler=False,
+            )
+            client = TestClient(create_app(cfg))
+            resp = client.get(
+                "/wecom/callback",
+                params={
+                    "msg_signature": sig,
+                    "timestamp": timestamp,
+                    "nonce": nonce,
+                    "echostr": echostr,
+                },
+            )
+            self.assertEqual(resp.status_code, 200)
+            self.assertEqual(resp.text, expected_echo)
+
+            # Wrong signature must be rejected
+            bad = client.get(
+                "/wecom/callback",
+                params={
+                    "msg_signature": "bad",
+                    "timestamp": timestamp,
+                    "nonce": nonce,
+                    "echostr": echostr,
+                },
+            )
+            self.assertEqual(bad.status_code, 403)
 
 
 if __name__ == "__main__":

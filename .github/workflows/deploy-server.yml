@@ -1,0 +1,29 @@
+name: Deploy to Cloud Server
+
+on:
+  push:
+    branches: [master]
+    paths:
+      - "pipeline/**"
+      - "server/**"
+      - "Dockerfile"
+      - "docker-compose.yml"
+  workflow_dispatch:
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    # Only runs if you configure SERVER_HOST / SERVER_USER / SERVER_SSH_KEY in GitHub Secrets
+    if: ${{ vars.ENABLE_AUTO_DEPLOY == 'true' }}
+    steps:
+      - name: Deploy via SSH
+        env:
+          SSH_PRIVATE_KEY: ${{ secrets.SERVER_SSH_KEY }}
+          SERVER_HOST: ${{ secrets.SERVER_HOST }}
+          SERVER_USER: ${{ secrets.SERVER_USER }}
+        run: |
+          mkdir -p ~/.ssh
+          echo "$SSH_PRIVATE_KEY" > ~/.ssh/id_ed25519
+          chmod 600 ~/.ssh/id_ed25519
+          ssh-keyscan -H "$SERVER_HOST" >> ~/.ssh/known_hosts
+          ssh "$SERVER_USER@$SERVER_HOST" "cd ~/oversold-rebound-app && git pull && (docker compose up -d --build || sudo docker compose up -d --build)"

@@ -24,6 +24,7 @@ def make_test_config(data_dir: Path, **overrides: object) -> ServerConfig:
         data_dir=data_dir,
         public_base_url="http://123.206.213.35:8080",
         access_token="secret123",
+        drop_threshold_pct=7.0,
         wecom_corp_id="ww1234567890abcdef",
         wecom_agent_id="1000002",
         wecom_secret="dummy-secret",
@@ -181,6 +182,14 @@ class FastApiEndpointTests(unittest.TestCase):
             manifest = client.get("/api/manifest?token=secret123")
             self.assertEqual(manifest.status_code, 200)
             self.assertEqual(manifest.json()["tradingDates"], ["2026-12-11"])
+            self.assertEqual(manifest.json()["dropThresholdPct"], 7.0)
+
+            # Dynamically update threshold without restart
+            upd = client.post("/api/config/threshold?value=8.5&rebuild_history=false&token=secret123")
+            self.assertEqual(upd.status_code, 200)
+            self.assertEqual(upd.json()["dropThresholdPct"], 8.5)
+            self.assertEqual(client.get("/api/manifest?token=secret123").json()["dropThresholdPct"], 8.5)
+            self.assertEqual(client.get("/health").json()["dropThresholdPct"], 8.5)
 
             day = client.get("/api/days/2026-12-11?token=secret123")
             self.assertEqual(day.status_code, 200)

@@ -67,6 +67,12 @@ class ScreenerStrategyTests(unittest.TestCase):
         self.assertEqual(day_list[0].consecutive_drop_days, 1)
         self.assertFalse(day_list[0].is_one_line_limit_down)
 
+        # Custom threshold: > 6.5% includes the -7.00% stock too; > 8.0% excludes -7.01%
+        looser, _ = screen_date_range(["2026-12-10"], {"2026-12-10": bars}, drop_threshold_pct=6.5)
+        self.assertEqual([item.code for item in looser["2026-12-10"]], ["600519", "600036"])
+        stricter, _ = screen_date_range(["2026-12-10"], {"2026-12-10": bars}, drop_threshold_pct=8.0)
+        self.assertEqual(stricter["2026-12-10"], [])
+
     def test_consecutive_drop_days_strict_and_non_spaced(self) -> None:
         # 2026-12-04 (Fri), 2026-12-07 (Mon), 2026-12-08 (Tue), 2026-12-09 (Wed)
         dates = ["2026-12-04", "2026-12-07", "2026-12-08", "2026-12-09"]

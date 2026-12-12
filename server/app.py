@@ -3,6 +3,7 @@ from __future__ import annotations
 import hmac
 import json
 import logging
+import threading
 from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Dict, List, Optional
@@ -15,10 +16,15 @@ from fastapi.staticfiles import StaticFiles
 
 from pipeline.src.storage import load_existing_data
 
-from .config import ServerConfig
+from .config import (
+    ServerConfig,
+    load_effective_drop_threshold,
+    save_drop_threshold_override,
+)
 from .jobs import (
     run_authoritative_daily_verify,
     run_fast_daily_snapshot_and_push,
+    run_full_backfill,
 )
 from .wecom_crypto import verify_and_decrypt_wecom_echostr
 
@@ -106,6 +112,7 @@ def create_app(config: Optional[ServerConfig] = None) -> FastAPI:
         manifest = read_manifest()
         return {
             "status": "ok",
+            "dropThresholdPct": load_effective_drop_threshold(cfg),
             "latestDate": manifest.get("latestDate", ""),
             "tradingDays": len(manifest.get("tradingDates", [])),
         }
@@ -150,7 +157,30 @@ def create_app(config: Optional[ServerConfig] = None) -> FastAPI:
         manifest = read_manifest()
         days_data = load_existing_data(cfg.data_dir)
         counts = {d: len(items) for d, items in days_data.items()}
-        return {**manifest, "dayCounts": counts}
+        return {
+            **manifest,
+            "dropThresholdPct": load_effective_drop_threshold(cfg),
+            "dayCounts": counts,
+        }
+
+    @app.post("/api/config/threshold", dependencies=[Depends(verify_access)])
+    def api_update_threshold(
+        value: float = Query(..., ge=0.1, le=20.0),
+        rebuild_history: bool = Query(default=False),
+    ) -> Dict[str, object]:
+        saved = save_drop_threshold_override(cfg.data_dir, value)
+        if rebuild_history:
+            threading.Thread(
+                target=run_full_backfill,
+                args=(cfg,),
+                daemon=True,
+                name="threshold-backfill",
+            ).start()
+        return {
+            "status": "ok",
+            "dropThresholdPct": saved,
+            "rebuildingHistory": rebuild_history,
+        }
 
     @app.get("/api/days/{trade_date}", dependencies=[Depends(verify_access)])
     def api_day(trade_date: str) -> Dict[str, object]:

@@ -6,7 +6,7 @@ from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 from typing import Dict, List, Mapping, Sequence
 
-from .screener import ScreenedStock
+from .screener import DEFAULT_DROP_THRESHOLD_PCT, ScreenedStock
 
 SCHEMA_VERSION = 1
 LOOKBACK_CALENDAR_DAYS = 366
@@ -49,6 +49,7 @@ def write_published_dataset(
     data_dir: Path,
     days_records: Mapping[str, Sequence[Mapping[str, object]]],
     lookback_days: int = LOOKBACK_CALENDAR_DAYS,
+    drop_threshold_pct: float = DEFAULT_DROP_THRESHOLD_PCT,
 ) -> Dict[str, object]:
     """
     Prune records to the rolling 1-year window and write:
@@ -100,6 +101,7 @@ def write_published_dataset(
 
     manifest: Dict[str, object] = {
         "schemaVersion": SCHEMA_VERSION,
+        "dropThresholdPct": round(abs(float(drop_threshold_pct)), 2),
         "generatedAt": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
         "latestDate": latest_date,
         "windowStartDate": kept_dates[0],

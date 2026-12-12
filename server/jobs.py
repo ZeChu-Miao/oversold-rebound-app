@@ -18,7 +18,7 @@ from pipeline.src.storage import (
     write_published_dataset,
 )
 
-from .config import ServerConfig
+from .config import ServerConfig, load_effective_drop_threshold
 from .notifier import send_wechat_notifications
 
 logger = logging.getLogger(__name__)
@@ -73,11 +73,15 @@ def run_fast_daily_snapshot_and_push(
     4. Persist into monthly JSON dataset and push to personal WeChat via WeCom app.
     """
     with _job_lock:
+        threshold = load_effective_drop_threshold(config)
         now_cst = datetime.now(CST)
         today_iso = now_cst.date().isoformat()
         expected = None if ignore_date_mismatch else today_iso
 
-        actual_date, bars = fetch_today_oversold_snapshot(expected_date=expected)
+        actual_date, bars = fetch_today_oversold_snapshot(
+            expected_date=expected,
+            drop_threshold_pct=threshold,
+        )
         if not ignore_date_mismatch and actual_date != today_iso:
             logger.info("Today (%s) is not a trading day (latest=%s). Skipping.", today_iso, actual_date)
             return {
@@ -93,12 +97,16 @@ def run_fast_daily_snapshot_and_push(
             extract_streaks_for_date(existing_days[prev_dates[-1]]) if prev_dates else {}
         )
 
-        screened, _ = screen_single_day(bars, prev_streaks)
+        screened, _ = screen_single_day(bars, prev_streaks, drop_threshold_pct=threshold)
         day_records = [item.to_dict() for item in screened]
 
         merged = dict(existing_days)
         merged[actual_date] = day_records
-        manifest = write_published_dataset(config.data_dir, merged)
+        manifest = write_published_dataset(
+            config.data_dir,
+            merged,
+            drop_threshold_pct=threshold,
+        )
 
         pushed_channels: List[str] = []
         if send_push:
@@ -115,6 +123,7 @@ def run_fast_daily_snapshot_and_push(
         return {
             "status": "ok",
             "tradeDate": actual_date,
+            "dropThresholdPct": threshold,
             "stockCount": len(day_records),
             "totalTradingDays": len(manifest["tradingDates"]),
             "pushedChannels": pushed_channels,
@@ -127,6 +136,7 @@ def run_authoritative_daily_verify(config: ServerConfig) -> Dict[str, object]:
     Re-verifies latest closed trading day(s) silently without duplicate WeChat push.
     """
     with _job_lock:
+        threshold = load_effective_drop_threshold(config)
         now_cst = datetime.now(CST)
         today_iso = now_cst.date().isoformat()
         existing_days = load_existing_data(config.data_dir)
@@ -153,20 +163,31 @@ def run_authoritative_daily_verify(config: ServerConfig) -> Dict[str, object]:
                 end_date=closed_dates[-1],
                 reference_date=closed_dates[-1],
             )
-            screened, _ = screen_date_range(closed_dates, bars_by_date, initial_streaks=prev_streaks)
+            screened, _ = screen_date_range(
+                closed_dates,
+                bars_by_date,
+                initial_streaks=prev_streaks,
+                drop_threshold_pct=threshold,
+            )
 
         merged = dict(existing_days)
         merged.update(screened_to_dicts(screened))
-        manifest = write_published_dataset(config.data_dir, merged)
+        manifest = write_published_dataset(
+            config.data_dir,
+            merged,
+            drop_threshold_pct=threshold,
+        )
         logger.info("Authoritative verify finished for dates: %s", closed_dates)
         return {
             "status": "ok",
+            "dropThresholdPct": threshold,
             "verifiedDates": closed_dates,
             "latestDate": manifest["latestDate"],
         }
 
 
 def _run_backfill_unlocked(config: ServerConfig) -> Dict[str, object]:
+    threshold = load_effective_drop_threshold(config)
     now_cst = datetime.now(CST)
     today_dt = now_cst.date()
     today_iso = today_dt.isoformat()
@@ -185,11 +206,20 @@ def _run_backfill_unlocked(config: ServerConfig) -> Dict[str, object]:
             end_date=closed_dates[-1],
             reference_date=closed_dates[-1],
         )
-        screened, _ = screen_date_range(closed_dates, bars_by_date)
+        screened, _ = screen_date_range(
+            closed_dates,
+            bars_by_date,
+            drop_threshold_pct=threshold,
+        )
 
-    manifest = write_published_dataset(config.data_dir, screened_to_dicts(screened))
+    manifest = write_published_dataset(
+        config.data_dir,
+        screened_to_dicts(screened),
+        drop_threshold_pct=threshold,
+    )
     return {
         "status": "ok",
+        "dropThresholdPct": threshold,
         "latestDate": manifest["latestDate"],
         "windowStartDate": manifest["windowStartDate"],
         "totalTradingDays": len(manifest["tradingDates"]),

@@ -5,10 +5,17 @@ from typing import Dict, List, Mapping, Sequence, Tuple
 
 import requests
 
-from .config import ServerConfig
+from pipeline.src.screener import DEFAULT_DROP_THRESHOLD_PCT
+
+from .config import ServerConfig, load_effective_drop_threshold
 
 logger = logging.getLogger(__name__)
 MAX_PUSH_ITEMS = 100
+
+
+def format_threshold_pct(threshold_pct: float) -> str:
+    val = round(abs(float(threshold_pct)), 2)
+    return f"{val:g}"
 
 
 def tonghuashun_stock_url(code: str) -> str:
@@ -38,6 +45,7 @@ def render_wecom_text_chunks(
     trade_date: str,
     stocks: Sequence[Mapping[str, object]],
     review_page_url: str = "",
+    drop_threshold_pct: float = DEFAULT_DROP_THRESHOLD_PCT,
     max_bytes: int = 1850,
 ) -> List[str]:
     """
@@ -45,6 +53,7 @@ def render_wecom_text_chunks(
     Shows strictly: stock name (clickable -> Tonghuashun), pctChg, and the 2 tags only.
     Automatically splits messages under WeCom's 2048-byte UTF-8 text limit.
     """
+    thr = format_threshold_pct(drop_threshold_pct)
     total = len(stocks)
     streak_cnt = sum(1 for s in stocks if int(s.get("consecutiveDropDays", 1)) >= 2)
     one_line_cnt = sum(1 for s in stocks if bool(s.get("isOneLineLimitDown", False)))
@@ -52,7 +61,7 @@ def render_wecom_text_chunks(
 
     header = (
         f"【超跌主板 {trade_date}】\n"
-        f"主板跌幅>7% 共 {total} 只（连跌 {streak_cnt} · 一字跌停 {one_line_cnt}）"
+        f"主板跌幅>{thr}% 共 {total} 只（连跌 {streak_cnt} · 一字跌停 {one_line_cnt}）"
     )
     footer_lines: List[str] = []
     if omitted_count > 0:
@@ -62,7 +71,7 @@ def render_wecom_text_chunks(
     footer = "\n".join(footer_lines)
 
     if total == 0:
-        body = f"{header}\n\n今日收盘无跌幅大于 7% 的 A 股主板个股"
+        body = f"{header}\n\n今日收盘无跌幅大于 {thr}% 的 A 股主板个股"
         return [f"{body}\n\n{footer}".strip()] if footer else [body]
 
     stock_lines: List[str] = []
@@ -107,7 +116,7 @@ def render_wecom_text_chunks(
         if total_parts > 1 and idx == 1:
             prefix = (
                 f"【超跌主板 {trade_date} (1/{total_parts})】\n"
-                f"主板跌幅>7% 共 {total} 只（连跌 {streak_cnt} · 一字跌停 {one_line_cnt}）"
+                f"主板跌幅>{thr}% 共 {total} 只（连跌 {streak_cnt} · 一字跌停 {one_line_cnt}）"
             )
         parts = [prefix, "", "\n".join(lines)]
         if idx == total_parts and footer:
@@ -178,6 +187,7 @@ def send_wechat_notifications(
         trade_date,
         stocks,
         review_page_url=config.review_page_url,
+        drop_threshold_pct=load_effective_drop_threshold(config),
     )
     send_wecom_app(
         corp_id=config.wecom_corp_id,

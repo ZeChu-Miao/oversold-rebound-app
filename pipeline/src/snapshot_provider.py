@@ -6,7 +6,7 @@ from typing import Dict, List, Optional, Tuple
 
 import requests
 
-from .screener import DROP_THRESHOLD_PCT, DailyBar, is_main_board
+from .screener import DEFAULT_DROP_THRESHOLD_PCT, DailyBar, is_main_board
 
 logger = logging.getLogger(__name__)
 
@@ -89,14 +89,16 @@ def fetch_latest_ashare_trading_date(timeout: float = 10.0) -> str:
 
 def fetch_eastmoney_oversold_snapshot(
     trade_date: str,
+    drop_threshold_pct: float = DEFAULT_DROP_THRESHOLD_PCT,
     page_size: int = 100,
     max_pages: int = 40,
     timeout: float = 12.0,
 ) -> List[DailyBar]:
     """
     Fast closing snapshot fetcher via Eastmoney clist API sorted by pct_chg ascending.
-    Stops paginating immediately once pct_chg >= -7.0%, completing in ~1-3 seconds.
+    Stops paginating immediately once pct_chg >= -abs(drop_threshold_pct), completing in ~1-3s.
     """
+    threshold_neg = -abs(float(drop_threshold_pct))
     url = "https://push2.eastmoney.com/api/qt/clist/get"
     bars: List[DailyBar] = []
 
@@ -128,7 +130,7 @@ def fetch_eastmoney_oversold_snapshot(
             if close <= 0 or pre_close <= 0:
                 continue
 
-            if pct >= DROP_THRESHOLD_PCT:
+            if pct >= threshold_neg:
                 reached_threshold = True
                 break
 
@@ -163,11 +165,13 @@ def fetch_eastmoney_oversold_snapshot(
 
 def fetch_sina_oversold_snapshot(
     trade_date: str,
+    drop_threshold_pct: float = DEFAULT_DROP_THRESHOLD_PCT,
     page_size: int = 80,
     max_pages: int = 40,
     timeout: float = 12.0,
 ) -> List[DailyBar]:
     """Fallback closing snapshot fetcher via Sina Finance sorted by changepercent ascending."""
+    threshold_neg = -abs(float(drop_threshold_pct))
     url = "https://vip.stock.finance.sina.com.cn/quotes_service/api/json_v2.php/Market_Center.getHQNodeData"
     bars: List[DailyBar] = []
 
@@ -198,7 +202,7 @@ def fetch_sina_oversold_snapshot(
             if close <= 0 or pre_close <= 0:
                 continue
 
-            if pct >= DROP_THRESHOLD_PCT:
+            if pct >= threshold_neg:
                 reached_threshold = True
                 break
 
@@ -232,9 +236,12 @@ def fetch_sina_oversold_snapshot(
     return bars
 
 
-def fetch_today_oversold_snapshot(expected_date: Optional[str] = None) -> Tuple[str, List[DailyBar]]:
+def fetch_today_oversold_snapshot(
+    expected_date: Optional[str] = None,
+    drop_threshold_pct: float = DEFAULT_DROP_THRESHOLD_PCT,
+) -> Tuple[str, List[DailyBar]]:
     """
-    Fetch today's A-share Main Board oversold (>7% drop) closing snapshot.
+    Fetch today's A-share Main Board oversold (>drop_threshold_pct% drop) closing snapshot.
     Returns (actual_trade_date, candidate_bars).
     Uses Eastmoney as primary and Sina as automatic fallback.
     """
@@ -248,7 +255,13 @@ def fetch_today_oversold_snapshot(expected_date: Optional[str] = None) -> Tuple[
         return actual_date, []
 
     try:
-        return actual_date, fetch_eastmoney_oversold_snapshot(actual_date)
+        return actual_date, fetch_eastmoney_oversold_snapshot(
+            actual_date,
+            drop_threshold_pct=drop_threshold_pct,
+        )
     except Exception as exc:
         logger.warning("Eastmoney snapshot failed (%s), falling back to Sina.", exc)
-        return actual_date, fetch_sina_oversold_snapshot(actual_date)
+        return actual_date, fetch_sina_oversold_snapshot(
+            actual_date,
+            drop_threshold_pct=drop_threshold_pct,
+        )

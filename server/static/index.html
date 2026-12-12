@@ -120,9 +120,12 @@
     <header>
       <div>
         <div class="title">超跌主板</div>
-        <div class="subtitle">A股主板收盘跌幅 &gt; 7% · 点击个股跳同花顺</div>
+        <div id="subtitleText" class="subtitle">A股主板收盘跌幅 &gt; 7% · 点击个股跳同花顺</div>
       </div>
-      <button id="refreshBtn" class="btn-refresh" onclick="triggerToday()">刷新今日</button>
+      <div style="display:flex;gap:6px;">
+        <button id="thresholdBtn" class="btn-refresh" onclick="changeThreshold()">阈值 &gt;7%</button>
+        <button id="refreshBtn" class="btn-refresh" onclick="triggerToday()">刷新今日</button>
+      </div>
     </header>
 
     <div class="date-bar">
@@ -162,6 +165,14 @@
     let currentStocks = [];
     let currentFilter = "ALL";
     let sortMode = "DROP"; // DROP | STREAK
+    let dropThresholdPct = 7;
+
+    function updateThresholdUi(val) {
+      dropThresholdPct = Number(val) || 7;
+      const label = Number.isInteger(dropThresholdPct) ? String(dropThresholdPct) : String(dropThresholdPct);
+      document.getElementById("subtitleText").textContent = `A股主板收盘跌幅 > ${label}% · 点击个股跳同花顺`;
+      document.getElementById("thresholdBtn").textContent = `阈值 >${label}%`;
+    }
 
     const WEEKDAYS = ["周日", "周一", "周二", "周三", "周四", "周五", "周六"];
 
@@ -189,6 +200,7 @@
         return;
       }
       const data = await res.json();
+      updateThresholdUi(data.dropThresholdPct ?? 7);
       tradingDates = data.tradingDates || [];
       dayCounts = data.dayCounts || {};
 
@@ -292,7 +304,7 @@
 
       const listEl = document.getElementById("list");
       if (items.length === 0) {
-        listEl.innerHTML = `<div class="empty">${currentStocks.length === 0 ? "当日无收盘跌幅 > 7% 的主板个股" : "当前筛选条件下无匹配个股"}</div>`;
+        listEl.innerHTML = `<div class="empty">${currentStocks.length === 0 ? `当日无收盘跌幅 > ${dropThresholdPct}% 的主板个股` : "当前筛选条件下无匹配个股"}</div>`;
         return;
       }
 
@@ -322,6 +334,29 @@
           </a>
         `;
       }).join("");
+    }
+
+    async function changeThreshold() {
+      const input = window.prompt("请输入新的收盘跌幅阈值（%），范围 0.1 ~ 20（例如 7 或 8）：", String(dropThresholdPct));
+      if (input === null) return;
+      const val = Number(input.trim());
+      if (!Number.isFinite(val) || val < 0.1 || val > 20) {
+        showToast("请输入 0.1 ~ 20 之间的数字");
+        return;
+      }
+      const rebuild = window.confirm(`是否同时按「跌幅 > ${val}%」在后台重算近 1 年历史数据？（约 2~3 分钟）`);
+      try {
+        const res = await fetch(
+          apiUrl(`/api/config/threshold?value=${encodeURIComponent(val)}&rebuild_history=${rebuild}`),
+          { method: "POST" }
+        );
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.detail || "设置失败");
+        updateThresholdUi(data.dropThresholdPct);
+        showToast(rebuild ? `已设为 >${data.dropThresholdPct}%，后台正在重算近1年历史` : `已设为 >${data.dropThresholdPct}%，立即生效`);
+      } catch (e) {
+        showToast("修改失败：" + e.message);
+      }
     }
 
     async function triggerToday() {

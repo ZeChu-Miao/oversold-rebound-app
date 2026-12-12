@@ -6,7 +6,7 @@ from typing import Dict, Iterable, List, Optional, Sequence, Tuple
 
 SH_MAIN_BOARD_PREFIXES = ("600", "601", "603", "605")
 SZ_MAIN_BOARD_PREFIXES = ("000", "001", "002", "003")
-DROP_THRESHOLD_PCT = -7.0
+DEFAULT_DROP_THRESHOLD_PCT = 7.0
 PRICE_EPSILON = 1e-4
 
 
@@ -124,13 +124,15 @@ def is_one_line_limit_down(bar: DailyBar) -> bool:
 def screen_single_day(
     bars: Iterable[DailyBar],
     prev_day_streaks: Dict[str, int],
+    drop_threshold_pct: float = DEFAULT_DROP_THRESHOLD_PCT,
 ) -> Tuple[List[ScreenedStock], Dict[str, int]]:
     """
     Screen one trading day's bars strictly according to strategy rules:
-    - Main Board only (no high-price filter, no fundamental filter)
-    - Close drop strictly > 7% (pct_chg < -7.0)
+    - Main Board only, non-ST (no high-price filter, no fundamental filter)
+    - Close drop strictly > drop_threshold_pct (pct_chg < -abs(drop_threshold_pct))
     - Only 2 tags: consecutiveDropDays (strict consecutive trading days) and isOneLineLimitDown
     """
+    threshold_neg = -abs(float(drop_threshold_pct))
     results: List[ScreenedStock] = []
     next_streaks: Dict[str, int] = {}
 
@@ -142,7 +144,7 @@ def screen_single_day(
         if is_st_stock(bar.name):
             continue
         pct = compute_pct_chg(bar.close, bar.pre_close, bar.pct_chg)
-        if pct is None or pct >= DROP_THRESHOLD_PCT:
+        if pct is None or pct >= threshold_neg:
             continue
 
         streak = prev_day_streaks.get(bar.symbol, 0) + 1
@@ -169,6 +171,7 @@ def screen_date_range(
     trading_dates: Sequence[str],
     bars_by_date: Dict[str, Sequence[DailyBar]],
     initial_streaks: Optional[Dict[str, int]] = None,
+    drop_threshold_pct: float = DEFAULT_DROP_THRESHOLD_PCT,
 ) -> Tuple[Dict[str, List[ScreenedStock]], Dict[str, int]]:
     """
     Process trading dates in strictly chronological order so consecutiveDropDays
@@ -179,7 +182,11 @@ def screen_date_range(
 
     for trade_date in sorted(trading_dates):
         day_bars = bars_by_date.get(trade_date, ())
-        screened, streaks = screen_single_day(day_bars, streaks)
+        screened, streaks = screen_single_day(
+            day_bars,
+            streaks,
+            drop_threshold_pct=drop_threshold_pct,
+        )
         screened_by_date[trade_date] = screened
 
     return screened_by_date, streaks

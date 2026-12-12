@@ -57,15 +57,15 @@ def create_app(config: Optional[ServerConfig] = None) -> FastAPI:
                 misfire_grace_time=1800,
             )
             scheduler.add_job(
-                func=run_authoritative_daily_verify,
+                func=run_fast_daily_snapshot_and_push,
                 trigger=CronTrigger(
                     day_of_week="mon-fri",
                     hour=cfg.daily_verify_hour,
                     minute=cfg.daily_verify_minute,
                     timezone="Asia/Shanghai",
                 ),
-                kwargs={"config": cfg},
-                id="daily_authoritative_verify",
+                kwargs={"config": cfg, "send_push": False, "force_push": False},
+                id="daily_evening_recheck",
                 replace_existing=True,
                 misfire_grace_time=3600,
             )

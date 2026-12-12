@@ -1,0 +1,4 @@
+baostock>=0.8.9
+requests>=2.31.0
+# Optional fast provider when TUSHARE_TOKEN is configured:
+# tushare>=1.4.0

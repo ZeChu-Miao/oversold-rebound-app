@@ -120,3 +120,68 @@ def screened_to_dicts(
         trade_date: [item.to_dict() for item in stocks]
         for trade_date, stocks in screened_by_date.items()
     }
+
+
+def _symbol_key(item: Mapping[str, object]) -> str:
+    return f"{str(item['exchange']).upper()}.{str(item['code'])}"
+
+
+def filter_day_for_threshold(
+    days_records: Mapping[str, Sequence[Mapping[str, object]]],
+    trade_date: str,
+    threshold_pct: float,
+) -> List[Dict[str, object]]:
+    """
+    Dynamically slice a trading day for any threshold >= stored floor,
+    recalculating exact consecutiveDropDays strictly at that threshold.
+    """
+    if trade_date not in days_records:
+        return []
+    threshold_neg = -abs(float(threshold_pct))
+    today_items = [
+        dict(item)
+        for item in days_records[trade_date]
+        if float(item["pctChg"]) < threshold_neg
+    ]
+    if not today_items:
+        return []
+
+    sorted_dates = sorted(days_records.keys())
+    try:
+        idx = sorted_dates.index(trade_date)
+    except ValueError:
+        idx = -1
+
+    active_symbols = {_symbol_key(item) for item in today_items}
+    streaks: Dict[str, int] = {sym: 1 for sym in active_symbols}
+
+    cursor = idx - 1
+    while cursor >= 0 and active_symbols:
+        prev_day = days_records[sorted_dates[cursor]]
+        prev_qualifying = {
+            _symbol_key(item)
+            for item in prev_day
+            if float(item["pctChg"]) < threshold_neg
+        }
+        continuing = active_symbols & prev_qualifying
+        for sym in continuing:
+            streaks[sym] += 1
+        active_symbols = continuing
+        cursor -= 1
+
+    for item in today_items:
+        item["consecutiveDropDays"] = streaks[_symbol_key(item)]
+
+    today_items.sort(key=lambda s: (float(s["pctChg"]), str(s["code"])))
+    return today_items
+
+
+def count_days_for_threshold(
+    days_records: Mapping[str, Sequence[Mapping[str, object]]],
+    threshold_pct: float,
+) -> Dict[str, int]:
+    threshold_neg = -abs(float(threshold_pct))
+    return {
+        d: sum(1 for item in items if float(item["pctChg"]) < threshold_neg)
+        for d, items in days_records.items()
+    }

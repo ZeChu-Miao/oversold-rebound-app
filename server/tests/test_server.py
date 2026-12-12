@@ -25,6 +25,7 @@ def make_test_config(data_dir: Path, **overrides: object) -> ServerConfig:
         public_base_url="http://123.206.213.35:8080",
         access_token="secret123",
         drop_threshold_pct=7.0,
+        storage_min_drop_pct=5.0,
         wecom_corp_id="ww1234567890abcdef",
         wecom_agent_id="1000002",
         wecom_secret="dummy-secret",
@@ -79,6 +80,18 @@ class FastDailySnapshotJobTests(unittest.TestCase):
             write_published_dataset(
                 data_dir,
                 {
+                    "2026-12-09": [
+                        {
+                            "code": "000002",
+                            "name": "万科A",
+                            "exchange": "SZ",
+                            "close": 8.30,
+                            "preClose": 9.10,
+                            "pctChg": -8.79,
+                            "consecutiveDropDays": 1,
+                            "isOneLineLimitDown": False,
+                        }
+                    ],
                     "2026-12-10": [
                         {
                             "code": "000002",
@@ -90,13 +103,16 @@ class FastDailySnapshotJobTests(unittest.TestCase):
                             "consecutiveDropDays": 2,
                             "isOneLineLimitDown": False,
                         }
-                    ]
+                    ],
                 },
+                drop_threshold_pct=5.0,
             )
             cfg = make_test_config(data_dir)
             today_bars = [
                 DailyBar("2026-12-11", "000002", "SZ", "万科A", 6.84, 6.84, 6.84, 6.84, 7.60, -10.0),
                 DailyBar("2026-12-11", "600519", "SH", "贵州茅台", 1500.0, 1510.0, 1380.0, 1390.0, 1520.0, -8.55),
+                # Between -5% and -7%: stored for webpage switching (>5%), NOT pushed in default >7% WeChat alert
+                DailyBar("2026-12-11", "600036", "SH", "招商银行", 40.0, 40.0, 37.5, 37.6, 40.0, -6.0),
                 # ST stock must be excluded
                 DailyBar("2026-12-11", "600180", "SH", "*ST瑞茂", 4.5, 4.5, 4.5, 4.5, 5.0, -10.0),
             ]
@@ -112,7 +128,8 @@ class FastDailySnapshotJobTests(unittest.TestCase):
                     ignore_date_mismatch=True,
                 )
                 self.assertEqual(res1["status"], "ok")
-                self.assertEqual(res1["stockCount"], 2)
+                self.assertEqual(res1["stockCount"], 2)  # pushed > 7% count
+                self.assertEqual(res1["storedCount"], 3)  # stored > 5% count
                 self.assertEqual(res1["pushedChannels"], ["wecom_app"])
                 self.assertEqual(mock_push.call_count, 1)
 
@@ -120,6 +137,7 @@ class FastDailySnapshotJobTests(unittest.TestCase):
                 joined = "\n".join(sent_messages)
                 self.assertIn("[连续3天]", joined)
                 self.assertIn("[一字跌停]", joined)
+                self.assertNotIn("招商银行", joined)
                 self.assertNotIn("*ST瑞茂", joined)
 
                 # Second run on same day must NOT duplicate push
@@ -151,6 +169,18 @@ class FastApiEndpointTests(unittest.TestCase):
             write_published_dataset(
                 data_dir,
                 {
+                    "2026-12-10": [
+                        {
+                            "code": "000002",
+                            "name": "万科A",
+                            "exchange": "SZ",
+                            "close": 7.60,
+                            "preClose": 8.10,
+                            "pctChg": -6.17,
+                            "consecutiveDropDays": 1,
+                            "isOneLineLimitDown": False,
+                        }
+                    ],
                     "2026-12-11": [
                         {
                             "code": "000002",
@@ -159,17 +189,29 @@ class FastApiEndpointTests(unittest.TestCase):
                             "close": 6.84,
                             "preClose": 7.60,
                             "pctChg": -10.0,
-                            "consecutiveDropDays": 3,
+                            "consecutiveDropDays": 2,
                             "isOneLineLimitDown": True,
-                        }
-                    ]
+                        },
+                        {
+                            "code": "600036",
+                            "name": "招商银行",
+                            "exchange": "SH",
+                            "close": 37.6,
+                            "preClose": 40.0,
+                            "pctChg": -6.0,
+                            "consecutiveDropDays": 1,
+                            "isOneLineLimitDown": False,
+                        },
+                    ],
                 },
+                drop_threshold_pct=5.0,
             )
             client = TestClient(create_app(make_test_config(data_dir)))
 
             health = client.get("/health")
             self.assertEqual(health.status_code, 200)
             self.assertEqual(health.json()["latestDate"], "2026-12-11")
+            self.assertEqual(health.json()["pushThresholdPct"], 7.0)
 
             self.assertEqual(client.get("/").status_code, 401)
             self.assertEqual(client.get("/api/manifest").status_code, 401)
@@ -179,25 +221,30 @@ class FastApiEndpointTests(unittest.TestCase):
             self.assertEqual(page.status_code, 200)
             self.assertIn("超跌主板", page.text)
 
-            manifest = client.get("/api/manifest?token=secret123")
-            self.assertEqual(manifest.status_code, 200)
-            self.assertEqual(manifest.json()["tradingDates"], ["2026-12-11"])
-            self.assertEqual(manifest.json()["dropThresholdPct"], 7.0)
+            # Default manifest slices at >7%: 12-10 has 0 stocks, 12-11 has 1 stock
+            manifest7 = client.get("/api/manifest?token=secret123").json()
+            self.assertEqual(manifest7["defaultThresholdPct"], 7.0)
+            self.assertEqual(manifest7["dayCounts"]["2026-12-11"], 1)
+            self.assertEqual(manifest7["dayCounts"]["2026-12-10"], 0)
 
-            # Dynamically update threshold without restart
-            upd = client.post("/api/config/threshold?value=8.5&rebuild_history=false&token=secret123")
-            self.assertEqual(upd.status_code, 200)
-            self.assertEqual(upd.json()["dropThresholdPct"], 8.5)
-            self.assertEqual(client.get("/api/manifest?token=secret123").json()["dropThresholdPct"], 8.5)
-            self.assertEqual(client.get("/health").json()["dropThresholdPct"], 8.5)
+            # On-the-fly webpage switch to >5%: 12-11 now has 2 stocks AND 000002 streak becomes 2!
+            manifest5 = client.get("/api/manifest?threshold=5&token=secret123").json()
+            self.assertEqual(manifest5["dayCounts"]["2026-12-11"], 2)
+            self.assertEqual(manifest5["dayCounts"]["2026-12-10"], 1)
 
-            day = client.get("/api/days/2026-12-11?token=secret123")
-            self.assertEqual(day.status_code, 200)
-            payload = day.json()
-            self.assertEqual(payload["total"], 1)
-            self.assertEqual(payload["consecutiveCount"], 1)
-            self.assertEqual(payload["oneLineCount"], 1)
-            self.assertEqual(payload["stocks"][0]["code"], "000002")
+            day7 = client.get("/api/days/2026-12-11?token=secret123").json()
+            self.assertEqual(day7["total"], 1)
+            self.assertEqual(day7["stocks"][0]["code"], "000002")
+            self.assertEqual(day7["stocks"][0]["consecutiveDropDays"], 1)
+
+            day5 = client.get("/api/days/2026-12-11?threshold=5&token=secret123").json()
+            self.assertEqual(day5["total"], 2)
+            self.assertEqual(day5["stocks"][0]["code"], "000002")
+            self.assertEqual(day5["stocks"][0]["consecutiveDropDays"], 2)
+            self.assertEqual(day5["consecutiveCount"], 1)
+
+            # Server push threshold stays untouched at 7.0%
+            self.assertEqual(client.get("/health").json()["pushThresholdPct"], 7.0)
 
     def test_wecom_callback_url_verification_roundtrip(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:

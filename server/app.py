@@ -3,7 +3,6 @@ from __future__ import annotations
 import hmac
 import json
 import logging
-import threading
 from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Dict, List, Optional
@@ -14,17 +13,16 @@ from fastapi import Depends, FastAPI, Header, HTTPException, Query
 from fastapi.responses import FileResponse, HTMLResponse, PlainTextResponse
 from fastapi.staticfiles import StaticFiles
 
-from pipeline.src.storage import load_existing_data
-
-from .config import (
-    ServerConfig,
-    load_effective_drop_threshold,
-    save_drop_threshold_override,
+from pipeline.src.storage import (
+    count_days_for_threshold,
+    filter_day_for_threshold,
+    load_existing_data,
 )
+
+from .config import ServerConfig
 from .jobs import (
     run_authoritative_daily_verify,
     run_fast_daily_snapshot_and_push,
-    run_full_backfill,
 )
 from .wecom_crypto import verify_and_decrypt_wecom_echostr
 
@@ -73,9 +71,10 @@ def create_app(config: Optional[ServerConfig] = None) -> FastAPI:
             )
             scheduler.start()
             logger.info(
-                "Scheduler started (Asia/Shanghai): daily push %02d:%02d, verify %02d:%02d",
+                "Scheduler started (Asia/Shanghai): daily push %02d:%02d (>%g%%), verify %02d:%02d",
                 cfg.daily_push_hour,
                 cfg.daily_push_minute,
+                cfg.drop_threshold_pct,
                 cfg.daily_verify_hour,
                 cfg.daily_verify_minute,
             )
@@ -100,6 +99,7 @@ def create_app(config: Optional[ServerConfig] = None) -> FastAPI:
         if not manifest_file.exists():
             return {
                 "schemaVersion": 1,
+                "dropThresholdPct": cfg.effective_storage_floor,
                 "latestDate": "",
                 "windowStartDate": "",
                 "tradingDates": [],
@@ -107,12 +107,25 @@ def create_app(config: Optional[ServerConfig] = None) -> FastAPI:
             }
         return json.loads(manifest_file.read_text(encoding="utf-8"))
 
+    def resolve_query_threshold(threshold: Optional[float]) -> float:
+        if threshold is None:
+            return cfg.drop_threshold_pct
+        floor = cfg.effective_storage_floor
+        val = round(abs(float(threshold)), 2)
+        if val < floor or val > 20.0:
+            raise HTTPException(
+                status_code=400,
+                detail=f"threshold must be between {floor:g} and 20",
+            )
+        return val
+
     @app.get("/health")
     def health() -> Dict[str, object]:
         manifest = read_manifest()
         return {
             "status": "ok",
-            "dropThresholdPct": load_effective_drop_threshold(cfg),
+            "pushThresholdPct": cfg.drop_threshold_pct,
+            "storageFloorPct": cfg.effective_storage_floor,
             "latestDate": manifest.get("latestDate", ""),
             "tradingDays": len(manifest.get("tradingDates", [])),
         }
@@ -153,48 +166,39 @@ def create_app(config: Optional[ServerConfig] = None) -> FastAPI:
         return FileResponse(STATIC_DIR / "index.html")
 
     @app.get("/api/manifest", dependencies=[Depends(verify_access)])
-    def api_manifest() -> Dict[str, object]:
+    def api_manifest(
+        threshold: Optional[float] = Query(default=None),
+    ) -> Dict[str, object]:
+        active_threshold = resolve_query_threshold(threshold)
         manifest = read_manifest()
         days_data = load_existing_data(cfg.data_dir)
-        counts = {d: len(items) for d, items in days_data.items()}
+        counts = count_days_for_threshold(days_data, active_threshold)
         return {
             **manifest,
-            "dropThresholdPct": load_effective_drop_threshold(cfg),
+            "defaultThresholdPct": cfg.drop_threshold_pct,
+            "minThresholdPct": cfg.effective_storage_floor,
+            "activeThresholdPct": active_threshold,
             "dayCounts": counts,
         }
 
-    @app.post("/api/config/threshold", dependencies=[Depends(verify_access)])
-    def api_update_threshold(
-        value: float = Query(..., ge=0.1, le=20.0),
-        rebuild_history: bool = Query(default=False),
-    ) -> Dict[str, object]:
-        saved = save_drop_threshold_override(cfg.data_dir, value)
-        if rebuild_history:
-            threading.Thread(
-                target=run_full_backfill,
-                args=(cfg,),
-                daemon=True,
-                name="threshold-backfill",
-            ).start()
-        return {
-            "status": "ok",
-            "dropThresholdPct": saved,
-            "rebuildingHistory": rebuild_history,
-        }
-
     @app.get("/api/days/{trade_date}", dependencies=[Depends(verify_access)])
-    def api_day(trade_date: str) -> Dict[str, object]:
-        month_file = cfg.data_dir / "months" / f"{trade_date[:7]}.json"
-        if not month_file.exists():
-            raise HTTPException(status_code=404, detail=f"No data for {trade_date}")
-        payload = json.loads(month_file.read_text(encoding="utf-8"))
-        days = payload.get("days", {})
-        if trade_date not in days:
+    def api_day(
+        trade_date: str,
+        threshold: Optional[float] = Query(default=None),
+    ) -> Dict[str, object]:
+        active_threshold = resolve_query_threshold(threshold)
+        days_data = load_existing_data(cfg.data_dir)
+        if trade_date not in days_data:
             raise HTTPException(status_code=404, detail=f"No trading record for {trade_date}")
 
-        stocks: List[Dict[str, object]] = days[trade_date]
+        stocks: List[Dict[str, object]] = filter_day_for_threshold(
+            days_data,
+            trade_date,
+            active_threshold,
+        )
         return {
             "date": trade_date,
+            "thresholdPct": active_threshold,
             "total": len(stocks),
             "consecutiveCount": sum(1 for s in stocks if int(s.get("consecutiveDropDays", 1)) >= 2),
             "oneLineCount": sum(1 for s in stocks if bool(s.get("isOneLineLimitDown", False))),

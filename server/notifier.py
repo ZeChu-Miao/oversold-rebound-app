@@ -7,7 +7,7 @@ import requests
 
 from pipeline.src.screener import DEFAULT_DROP_THRESHOLD_PCT
 
-from .config import ServerConfig, load_effective_drop_threshold
+from .config import ServerConfig
 
 logger = logging.getLogger(__name__)
 MAX_PUSH_ITEMS = 100
@@ -187,7 +187,7 @@ def send_wechat_notifications(
         trade_date,
         stocks,
         review_page_url=config.review_page_url,
-        drop_threshold_pct=load_effective_drop_threshold(config),
+        drop_threshold_pct=config.drop_threshold_pct,
     )
     send_wecom_app(
         corp_id=config.wecom_corp_id,

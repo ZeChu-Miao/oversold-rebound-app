@@ -34,13 +34,18 @@
       background: var(--card);
       border-bottom: 1px solid var(--border);
       padding: 12px 16px;
-      display: flex; justify-content: space-between; align-items: center;
+      display: flex; justify-content: space-between; align-items: center; gap: 8px;
     }
     .title { font-size: 17px; font-weight: 700; }
     .subtitle { font-size: 11px; color: var(--muted); margin-top: 2px; }
+    .header-actions { display: flex; align-items: center; gap: 6px; }
+    .threshold-select {
+      height: 30px; border: 1px solid var(--border); background: #f8fafc; color: var(--primary);
+      border-radius: 8px; padding: 0 8px; font-size: 12px; font-weight: 600;
+    }
     .btn-refresh {
-      border: 1px solid var(--border); background: var(--card); color: var(--primary);
-      border-radius: 8px; padding: 6px 10px; font-size: 12px; font-weight: 600; cursor: pointer;
+      height: 30px; border: 1px solid var(--border); background: var(--card); color: var(--primary);
+      border-radius: 8px; padding: 0 10px; font-size: 12px; font-weight: 600; cursor: pointer;
     }
     .btn-refresh:disabled { opacity: 0.5; }
     .date-bar {
@@ -122,9 +127,16 @@
         <div class="title">超跌主板</div>
         <div id="subtitleText" class="subtitle">A股主板收盘跌幅 &gt; 7% · 点击个股跳同花顺</div>
       </div>
-      <div style="display:flex;gap:6px;">
-        <button id="thresholdBtn" class="btn-refresh" onclick="changeThreshold()">阈值 &gt;7%</button>
-        <button id="refreshBtn" class="btn-refresh" onclick="triggerToday()">刷新今日</button>
+      <div class="header-actions">
+        <select id="thresholdSelect" class="threshold-select" onchange="onThresholdChange(this.value)" aria-label="临时切换跌幅阈值">
+          <option value="5">跌幅 &gt; 5%</option>
+          <option value="6">跌幅 &gt; 6%</option>
+          <option value="7" selected>跌幅 &gt; 7% (默认)</option>
+          <option value="8">跌幅 &gt; 8%</option>
+          <option value="9">跌幅 &gt; 9%</option>
+          <option value="custom">自定义...</option>
+        </select>
+        <button id="refreshBtn" class="btn-refresh" onclick="triggerToday()">刷新</button>
       </div>
     </header>
 
@@ -165,14 +177,9 @@
     let currentStocks = [];
     let currentFilter = "ALL";
     let sortMode = "DROP"; // DROP | STREAK
-    let dropThresholdPct = 7;
-
-    function updateThresholdUi(val) {
-      dropThresholdPct = Number(val) || 7;
-      const label = Number.isInteger(dropThresholdPct) ? String(dropThresholdPct) : String(dropThresholdPct);
-      document.getElementById("subtitleText").textContent = `A股主板收盘跌幅 > ${label}% · 点击个股跳同花顺`;
-      document.getElementById("thresholdBtn").textContent = `阈值 >${label}%`;
-    }
+    let defaultThresholdPct = 7;
+    let minThresholdPct = 5;
+    let activeThresholdPct = 7;
 
     const WEEKDAYS = ["周日", "周一", "周二", "周三", "周四", "周五", "周六"];
 
@@ -193,22 +200,64 @@
       setTimeout(() => { el.style.display = "none"; }, 2600);
     }
 
-    async function init() {
-      const res = await fetch(apiUrl("/api/manifest"));
+    function syncThresholdSelect() {
+      const sel = document.getElementById("thresholdSelect");
+      const valStr = String(activeThresholdPct);
+      const customOpt = sel.querySelector('option[data-custom="1"]');
+      if (customOpt) customOpt.remove();
+
+      const presets = ["5", "6", "7", "8", "9"];
+      if (presets.includes(valStr)) {
+        sel.value = valStr;
+      } else {
+        const opt = document.createElement("option");
+        opt.value = valStr;
+        opt.dataset.custom = "1";
+        opt.textContent = `跌幅 > ${valStr}%`;
+        sel.insertBefore(opt, sel.querySelector('option[value="custom"]'));
+        sel.value = valStr;
+      }
+      document.getElementById("subtitleText").textContent =
+        `A股主板收盘跌幅 > ${activeThresholdPct}% · 每日推送默认 > ${defaultThresholdPct}%`;
+    }
+
+    function updateBanner() {
+      const banner = document.getElementById("reviewBanner");
+      const notes = [];
+      if (tradingDates.length > 0 && selectedDate && selectedDate !== tradingDates[0]) {
+        notes.push(`历史复盘 ${selectedDate} ${weekdayLabel(selectedDate)}`);
+      }
+      if (activeThresholdPct !== defaultThresholdPct) {
+        notes.push(`临时筛选 >${activeThresholdPct}%（不影响每日 15:15 默认 >${defaultThresholdPct}% 微信推送）`);
+      }
+      if (notes.length > 0) {
+        banner.textContent = notes.join(" · ");
+        banner.style.display = "block";
+      } else {
+        banner.style.display = "none";
+      }
+    }
+
+    async function loadManifest(keepDate = false) {
+      const res = await fetch(apiUrl(`/api/manifest?threshold=${encodeURIComponent(activeThresholdPct)}`));
       if (!res.ok) {
         document.getElementById("list").innerHTML = `<div class="empty">加载失败（HTTP ${res.status}）</div>`;
         return;
       }
       const data = await res.json();
-      updateThresholdUi(data.dropThresholdPct ?? 7);
+      defaultThresholdPct = Number(data.defaultThresholdPct ?? 7);
+      minThresholdPct = Number(data.minThresholdPct ?? 5);
+      activeThresholdPct = Number(data.activeThresholdPct ?? defaultThresholdPct);
+      syncThresholdSelect();
+
       tradingDates = data.tradingDates || [];
       dayCounts = data.dayCounts || {};
 
       const select = document.getElementById("dateSelect");
       select.innerHTML = "";
       if (tradingDates.length === 0) {
-        document.getElementById("summaryText").textContent = "暂无历史数据，请先执行 backfill 或点击刷新今日";
-        document.getElementById("list").innerHTML = `<div class="empty">还没有数据，部署后运行一次 backfill 即可载入近 1 年历史。</div>`;
+        document.getElementById("summaryText").textContent = "暂无历史数据，请先执行 backfill 或点击刷新";
+        document.getElementById("list").innerHTML = `<div class="empty">还没有历史数据。</div>`;
         return;
       }
 
@@ -220,32 +269,29 @@
         select.appendChild(opt);
       }
 
-      const initialDate = params.get("date") && tradingDates.includes(params.get("date"))
-        ? params.get("date")
-        : tradingDates[0];
-      await loadDay(initialDate);
+      let targetDate = tradingDates[0];
+      if (keepDate && selectedDate && tradingDates.includes(selectedDate)) {
+        targetDate = selectedDate;
+      } else if (params.get("date") && tradingDates.includes(params.get("date"))) {
+        targetDate = params.get("date");
+      }
+      await loadDay(targetDate);
     }
 
     async function loadDay(dateStr) {
       selectedDate = dateStr;
-      const select = document.getElementById("dateSelect");
-      select.value = dateStr;
+      document.getElementById("dateSelect").value = dateStr;
 
       const idx = tradingDates.indexOf(dateStr);
       document.getElementById("olderBtn").disabled = idx < 0 || idx >= tradingDates.length - 1;
       document.getElementById("newerBtn").disabled = idx <= 0;
+      document.getElementById("latestBtn").style.display =
+        tradingDates.length > 0 && dateStr !== tradingDates[0] ? "inline-block" : "none";
+      updateBanner();
 
-      const isHistory = tradingDates.length > 0 && dateStr !== tradingDates[0];
-      document.getElementById("latestBtn").style.display = isHistory ? "inline-block" : "none";
-      const banner = document.getElementById("reviewBanner");
-      if (isHistory) {
-        banner.textContent = `历史复盘模式 · ${dateStr} ${weekdayLabel(dateStr)} 收盘筛选结果`;
-        banner.style.display = "block";
-      } else {
-        banner.style.display = "none";
-      }
-
-      const res = await fetch(apiUrl(`/api/days/${dateStr}`));
+      const res = await fetch(
+        apiUrl(`/api/days/${dateStr}?threshold=${encodeURIComponent(activeThresholdPct)}`)
+      );
       if (!res.ok) {
         currentStocks = [];
         renderList();
@@ -256,6 +302,31 @@
       document.getElementById("summaryText").textContent =
         `共 ${data.total} 只 · 连跌 ${data.consecutiveCount} · 一字跌停 ${data.oneLineCount}`;
       renderList();
+    }
+
+    async function onThresholdChange(value) {
+      let nextVal = activeThresholdPct;
+      if (value === "custom") {
+        const input = window.prompt(
+          `输入临时筛选跌幅阈值（%），范围 ${minThresholdPct} ~ 20（仅影响当前网页查看，不改推送设置）：`,
+          String(activeThresholdPct)
+        );
+        if (input === null) {
+          syncThresholdSelect();
+          return;
+        }
+        const parsed = Number(input.trim());
+        if (!Number.isFinite(parsed) || parsed < minThresholdPct || parsed > 20) {
+          showToast(`请输入 ${minThresholdPct} ~ 20 之间的数字`);
+          syncThresholdSelect();
+          return;
+        }
+        nextVal = Math.round(parsed * 100) / 100;
+      } else {
+        nextVal = Number(value);
+      }
+      activeThresholdPct = nextVal;
+      await loadManifest(true);
     }
 
     function stepDate(delta) {
@@ -304,7 +375,7 @@
 
       const listEl = document.getElementById("list");
       if (items.length === 0) {
-        listEl.innerHTML = `<div class="empty">${currentStocks.length === 0 ? `当日无收盘跌幅 > ${dropThresholdPct}% 的主板个股` : "当前筛选条件下无匹配个股"}</div>`;
+        listEl.innerHTML = `<div class="empty">${currentStocks.length === 0 ? `当日无收盘跌幅 > ${activeThresholdPct}% 的主板个股` : "当前筛选条件下无匹配个股"}</div>`;
         return;
       }
 
@@ -336,29 +407,6 @@
       }).join("");
     }
 
-    async function changeThreshold() {
-      const input = window.prompt("请输入新的收盘跌幅阈值（%），范围 0.1 ~ 20（例如 7 或 8）：", String(dropThresholdPct));
-      if (input === null) return;
-      const val = Number(input.trim());
-      if (!Number.isFinite(val) || val < 0.1 || val > 20) {
-        showToast("请输入 0.1 ~ 20 之间的数字");
-        return;
-      }
-      const rebuild = window.confirm(`是否同时按「跌幅 > ${val}%」在后台重算近 1 年历史数据？（约 2~3 分钟）`);
-      try {
-        const res = await fetch(
-          apiUrl(`/api/config/threshold?value=${encodeURIComponent(val)}&rebuild_history=${rebuild}`),
-          { method: "POST" }
-        );
-        const data = await res.json();
-        if (!res.ok) throw new Error(data.detail || "设置失败");
-        updateThresholdUi(data.dropThresholdPct);
-        showToast(rebuild ? `已设为 >${data.dropThresholdPct}%，后台正在重算近1年历史` : `已设为 >${data.dropThresholdPct}%，立即生效`);
-      } catch (e) {
-        showToast("修改失败：" + e.message);
-      }
-    }
-
     async function triggerToday() {
       const btn = document.getElementById("refreshBtn");
       btn.disabled = true;
@@ -367,17 +415,21 @@
         const res = await fetch(apiUrl("/api/trigger-today?push=false&ignore_date_mismatch=true"), { method: "POST" });
         const data = await res.json();
         if (!res.ok) throw new Error(data.detail || "拉取失败");
-        showToast(`已更新 ${data.tradeDate}（共 ${data.stockCount} 只）`);
-        await init();
+        showToast(`已更新 ${data.tradeDate}（默认 >${data.pushThresholdPct}% 共 ${data.stockCount} 只）`);
+        await loadManifest(false);
       } catch (e) {
         showToast("刷新失败：" + e.message);
       } finally {
         btn.disabled = false;
-        btn.textContent = "刷新今日";
+        btn.textContent = "刷新";
       }
     }
 
-    init();
+    const urlThreshold = Number(params.get("threshold"));
+    if (Number.isFinite(urlThreshold) && urlThreshold >= 5 && urlThreshold <= 20) {
+      activeThresholdPct = urlThreshold;
+    }
+    loadManifest(false);
   </script>
 </body>
 </html>

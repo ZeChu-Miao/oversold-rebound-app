@@ -13,12 +13,13 @@ from pipeline.src.snapshot_provider import fetch_today_oversold_snapshot
 from pipeline.src.storage import (
     LOOKBACK_CALENDAR_DAYS,
     extract_streaks_for_date,
+    filter_day_for_threshold,
     load_existing_data,
     screened_to_dicts,
     write_published_dataset,
 )
 
-from .config import ServerConfig, load_effective_drop_threshold
+from .config import ServerConfig
 from .notifier import send_wechat_notifications
 
 logger = logging.getLogger(__name__)
@@ -68,19 +69,20 @@ def run_fast_daily_snapshot_and_push(
     """
     Fast 15:15 job (~1-3 seconds):
     1. Verify today is an actual A-share trading day (skips weekends & holidays).
-    2. Fetch closing snapshot of non-ST Main Board stocks with pct_chg < -7.0%.
-    3. Compute consecutiveDropDays from previous stored trading day + isOneLineLimitDown.
-    4. Persist into monthly JSON dataset and push to personal WeChat via WeCom app.
+    2. Fetch and store closing snapshot down to `effective_storage_floor` (default 5%)
+       so the review webpage can interactively test different thresholds.
+    3. Slice strictly at `config.drop_threshold_pct` (default 7%) and push to personal WeChat.
     """
     with _job_lock:
-        threshold = load_effective_drop_threshold(config)
+        storage_floor = config.effective_storage_floor
+        push_threshold = config.drop_threshold_pct
         now_cst = datetime.now(CST)
         today_iso = now_cst.date().isoformat()
         expected = None if ignore_date_mismatch else today_iso
 
         actual_date, bars = fetch_today_oversold_snapshot(
             expected_date=expected,
-            drop_threshold_pct=threshold,
+            drop_threshold_pct=storage_floor,
         )
         if not ignore_date_mismatch and actual_date != today_iso:
             logger.info("Today (%s) is not a trading day (latest=%s). Skipping.", today_iso, actual_date)
@@ -97,22 +99,27 @@ def run_fast_daily_snapshot_and_push(
             extract_streaks_for_date(existing_days[prev_dates[-1]]) if prev_dates else {}
         )
 
-        screened, _ = screen_single_day(bars, prev_streaks, drop_threshold_pct=threshold)
-        day_records = [item.to_dict() for item in screened]
-
+        screened_floor, _ = screen_single_day(
+            bars,
+            prev_streaks,
+            drop_threshold_pct=storage_floor,
+        )
         merged = dict(existing_days)
-        merged[actual_date] = day_records
+        merged[actual_date] = [item.to_dict() for item in screened_floor]
         manifest = write_published_dataset(
             config.data_dir,
             merged,
-            drop_threshold_pct=threshold,
+            drop_threshold_pct=storage_floor,
         )
+
+        # Daily WeChat push always uses the fixed default push_threshold (7%).
+        push_records = filter_day_for_threshold(merged, actual_date, push_threshold)
 
         pushed_channels: List[str] = []
         if send_push:
             push_state = _load_push_state(config.data_dir)
             if force_push or push_state.get("lastPushedDate") != actual_date:
-                pushed_channels = send_wechat_notifications(config, actual_date, day_records)
+                pushed_channels = send_wechat_notifications(config, actual_date, push_records)
                 if pushed_channels:
                     push_state["lastPushedDate"] = actual_date
                     push_state["lastPushedAt"] = now_cst.isoformat()
@@ -123,8 +130,10 @@ def run_fast_daily_snapshot_and_push(
         return {
             "status": "ok",
             "tradeDate": actual_date,
-            "dropThresholdPct": threshold,
-            "stockCount": len(day_records),
+            "pushThresholdPct": push_threshold,
+            "storageFloorPct": storage_floor,
+            "stockCount": len(push_records),
+            "storedCount": len(merged[actual_date]),
             "totalTradingDays": len(manifest["tradingDates"]),
             "pushedChannels": pushed_channels,
         }
@@ -133,10 +142,10 @@ def run_fast_daily_snapshot_and_push(
 def run_authoritative_daily_verify(config: ServerConfig) -> Dict[str, object]:
     """
     18:30 evening authoritative verification using multi-process Baostock.
-    Re-verifies latest closed trading day(s) silently without duplicate WeChat push.
+    Re-verifies latest closed trading day(s) silently at `effective_storage_floor`.
     """
     with _job_lock:
-        threshold = load_effective_drop_threshold(config)
+        storage_floor = config.effective_storage_floor
         now_cst = datetime.now(CST)
         today_iso = now_cst.date().isoformat()
         existing_days = load_existing_data(config.data_dir)
@@ -167,7 +176,7 @@ def run_authoritative_daily_verify(config: ServerConfig) -> Dict[str, object]:
                 closed_dates,
                 bars_by_date,
                 initial_streaks=prev_streaks,
-                drop_threshold_pct=threshold,
+                drop_threshold_pct=storage_floor,
             )
 
         merged = dict(existing_days)
@@ -175,19 +184,19 @@ def run_authoritative_daily_verify(config: ServerConfig) -> Dict[str, object]:
         manifest = write_published_dataset(
             config.data_dir,
             merged,
-            drop_threshold_pct=threshold,
+            drop_threshold_pct=storage_floor,
         )
         logger.info("Authoritative verify finished for dates: %s", closed_dates)
         return {
             "status": "ok",
-            "dropThresholdPct": threshold,
+            "storageFloorPct": storage_floor,
             "verifiedDates": closed_dates,
             "latestDate": manifest["latestDate"],
         }
 
 
 def _run_backfill_unlocked(config: ServerConfig) -> Dict[str, object]:
-    threshold = load_effective_drop_threshold(config)
+    storage_floor = config.effective_storage_floor
     now_cst = datetime.now(CST)
     today_dt = now_cst.date()
     today_iso = today_dt.isoformat()
@@ -209,17 +218,18 @@ def _run_backfill_unlocked(config: ServerConfig) -> Dict[str, object]:
         screened, _ = screen_date_range(
             closed_dates,
             bars_by_date,
-            drop_threshold_pct=threshold,
+            drop_threshold_pct=storage_floor,
         )
 
     manifest = write_published_dataset(
         config.data_dir,
         screened_to_dicts(screened),
-        drop_threshold_pct=threshold,
+        drop_threshold_pct=storage_floor,
     )
     return {
         "status": "ok",
-        "dropThresholdPct": threshold,
+        "storageFloorPct": storage_floor,
+        "pushThresholdPct": config.drop_threshold_pct,
         "latestDate": manifest["latestDate"],
         "windowStartDate": manifest["windowStartDate"],
         "totalTradingDays": len(manifest["tradingDates"]),
@@ -232,11 +242,11 @@ def run_full_backfill(config: ServerConfig) -> Dict[str, object]:
 
 
 def run_test_push(config: ServerConfig) -> Dict[str, object]:
-    """Send a test personal-WeChat message using latest saved data or sample rows."""
+    """Send a test personal-WeChat message using latest saved data at default push threshold (7%)."""
     existing = load_existing_data(config.data_dir)
     if existing:
         latest_date = sorted(existing.keys())[-1]
-        stocks = existing[latest_date]
+        stocks = filter_day_for_threshold(existing, latest_date, config.drop_threshold_pct)
     else:
         latest_date = datetime.now(CST).date().isoformat()
         stocks = [

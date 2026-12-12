@@ -19,7 +19,6 @@ ssh -o StrictHostKeyChecking=accept-new "$TARGET" "mkdir -p ${REMOTE_DIR}"
 
 tar --exclude='.git' \
     --exclude='.venv' \
-    --exclude='android' \
     --exclude='data' \
     --exclude='__pycache__' \
     --exclude='.DS_Store' \

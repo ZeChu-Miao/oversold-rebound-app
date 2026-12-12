@@ -10,17 +10,13 @@ class ServerConfig:
     data_dir: Path
     public_base_url: str
     access_token: str
-    # Personal WeChat push channels (configure any one or more)
+    # WeCom self-built app (visible in personal WeChat via 微信插件 / 微工作台)
     wecom_corp_id: str
     wecom_agent_id: str
     wecom_secret: str
     wecom_to_user: str
     wecom_callback_token: str
     wecom_encoding_aes_key: str
-    pushplus_token: str
-    wxpusher_app_token: str
-    wxpusher_uid: str
-    serverchan_sendkey: str
     # Schedule settings (Asia/Shanghai)
     daily_push_hour: int
     daily_push_minute: int
@@ -50,10 +46,6 @@ class ServerConfig:
             wecom_to_user=os.environ.get("WECOM_TO_USER", "@all").strip() or "@all",
             wecom_callback_token=os.environ.get("WECOM_CALLBACK_TOKEN", "").strip(),
             wecom_encoding_aes_key=os.environ.get("WECOM_ENCODING_AES_KEY", "").strip(),
-            pushplus_token=os.environ.get("PUSHPLUS_TOKEN", "").strip(),
-            wxpusher_app_token=os.environ.get("WXPUSHER_APP_TOKEN", "").strip(),
-            wxpusher_uid=os.environ.get("WXPUSHER_UID", "").strip(),
-            serverchan_sendkey=os.environ.get("SERVERCHAN_SENDKEY", "").strip(),
             daily_push_hour=int(os.environ.get("DAILY_PUSH_HOUR", "15")),
             daily_push_minute=int(os.environ.get("DAILY_PUSH_MINUTE", "15")),
             daily_verify_hour=int(os.environ.get("DAILY_VERIFY_HOUR", "18")),

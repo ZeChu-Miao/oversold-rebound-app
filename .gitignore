@@ -1,6 +1,6 @@
-# Secrets / Runtime
+# Secrets & runtime state
 .env
-data/.push_state.json
+data/
 
 # Python
 __pycache__/
@@ -8,19 +8,6 @@ __pycache__/
 .venv/
 venv/
 .pytest_cache/
-pipeline/.cache/
-
-# Android / Gradle
-android/.gradle/
-android/.idea/
-android/local.properties
-android/build/
-android/app/build/
-android/captures/
-android/.cxx/
-*.iml
-*.keystore
-*.jks
 
 # OS
 .DS_Store

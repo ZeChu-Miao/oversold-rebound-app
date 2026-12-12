@@ -5,9 +5,9 @@ import logging
 import threading
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
-from typing import Dict, List, Optional
+from typing import Dict, List
 
-from pipeline.src.providers import BaostockProvider, create_provider
+from pipeline.src.providers import BaostockProvider
 from pipeline.src.screener import screen_date_range, screen_single_day
 from pipeline.src.snapshot_provider import fetch_today_oversold_snapshot
 from pipeline.src.storage import (
@@ -17,15 +17,24 @@ from pipeline.src.storage import (
     screened_to_dicts,
     write_published_dataset,
 )
-from pipeline.src.update_data import STREAK_WARMUP_CALENDAR_DAYS, resolve_latest_closed_trading_date
 
 from .config import ServerConfig
 from .notifier import send_wechat_notifications
 
 logger = logging.getLogger(__name__)
 CST = timezone(timedelta(hours=8))
+STREAK_WARMUP_CALENDAR_DAYS = 35
 
 _job_lock = threading.Lock()
+
+
+def _resolve_latest_closed_trading_dates(trading_dates: List[str], now_cst: datetime) -> List[str]:
+    """Exclude today before 15:15 CST so unfinished intraday prices are never stored."""
+    today_iso = now_cst.date().isoformat()
+    before_close = (now_cst.hour, now_cst.minute) < (15, 15)
+    if before_close:
+        return [d for d in trading_dates if d < today_iso]
+    return [d for d in trading_dates if d <= today_iso]
 
 
 def _push_state_path(data_dir: Path) -> Path:
@@ -57,11 +66,11 @@ def run_fast_daily_snapshot_and_push(
     ignore_date_mismatch: bool = False,
 ) -> Dict[str, object]:
     """
-    Fast 15:15 job (~3 seconds):
+    Fast 15:15 job (~1-3 seconds):
     1. Verify today is an actual A-share trading day (skips weekends & holidays).
-    2. Fetch closing snapshot of Main Board stocks with pct_chg < -7.0%.
+    2. Fetch closing snapshot of non-ST Main Board stocks with pct_chg < -7.0%.
     3. Compute consecutiveDropDays from previous stored trading day + isOneLineLimitDown.
-    4. Persist into monthly JSON dataset and push to personal WeChat.
+    4. Persist into monthly JSON dataset and push to personal WeChat via WeCom app.
     """
     with _job_lock:
         now_cst = datetime.now(CST)
@@ -114,7 +123,7 @@ def run_fast_daily_snapshot_and_push(
 
 def run_authoritative_daily_verify(config: ServerConfig) -> Dict[str, object]:
     """
-    18:30 evening authoritative verification using multi-process Baostock (or Tushare).
+    18:30 evening authoritative verification using multi-process Baostock.
     Re-verifies latest closed trading day(s) silently without duplicate WeChat push.
     """
     with _job_lock:
@@ -127,11 +136,10 @@ def run_authoritative_daily_verify(config: ServerConfig) -> Dict[str, object]:
             logger.info("No local history found yet; running full 1-year backfill.")
             return _run_backfill_unlocked(config)
 
-        # Re-verify the last saved date plus any missing trading days up to today.
         verify_start = existing_dates[-1]
         with BaostockProvider(workers=config.baostock_workers) as provider:
             trading_dates = provider.get_trading_dates(verify_start, today_iso)
-            closed_dates = resolve_latest_closed_trading_date(trading_dates, now_cst)
+            closed_dates = _resolve_latest_closed_trading_dates(trading_dates, now_cst)
             if not closed_dates:
                 return {"status": "no_closed_dates", "verifiedDates": []}
 
@@ -158,7 +166,7 @@ def run_authoritative_daily_verify(config: ServerConfig) -> Dict[str, object]:
         }
 
 
-def _run_backfill_unlocked(config: ServerConfig, provider_name: str = "auto") -> Dict[str, object]:
+def _run_backfill_unlocked(config: ServerConfig) -> Dict[str, object]:
     now_cst = datetime.now(CST)
     today_dt = now_cst.date()
     today_iso = today_dt.isoformat()
@@ -166,14 +174,9 @@ def _run_backfill_unlocked(config: ServerConfig, provider_name: str = "auto") ->
         today_dt - timedelta(days=LOOKBACK_CALENDAR_DAYS + STREAK_WARMUP_CALENDAR_DAYS)
     ).isoformat()
 
-    provider = (
-        BaostockProvider(workers=config.baostock_workers)
-        if provider_name == "baostock"
-        else create_provider(provider_name)
-    )
-    with provider:
+    with BaostockProvider(workers=config.baostock_workers) as provider:
         all_dates = provider.get_trading_dates(fetch_start, today_iso)
-        closed_dates = resolve_latest_closed_trading_date(all_dates, now_cst)
+        closed_dates = _resolve_latest_closed_trading_dates(all_dates, now_cst)
         if not closed_dates:
             raise RuntimeError("No closed trading dates found for backfill.")
 
@@ -193,9 +196,9 @@ def _run_backfill_unlocked(config: ServerConfig, provider_name: str = "auto") ->
     }
 
 
-def run_full_backfill(config: ServerConfig, provider_name: str = "auto") -> Dict[str, object]:
+def run_full_backfill(config: ServerConfig) -> Dict[str, object]:
     with _job_lock:
-        return _run_backfill_unlocked(config, provider_name=provider_name)
+        return _run_backfill_unlocked(config)
 
 
 def run_test_push(config: ServerConfig) -> Dict[str, object]:
@@ -208,13 +211,13 @@ def run_test_push(config: ServerConfig) -> Dict[str, object]:
         latest_date = datetime.now(CST).date().isoformat()
         stocks = [
             {
-                "code": "000002",
-                "name": "万科A（测试）",
+                "code": "001255",
+                "name": "博菲电气（测试）",
                 "exchange": "SZ",
-                "close": 6.84,
-                "preClose": 7.60,
+                "close": 22.14,
+                "preClose": 24.60,
                 "pctChg": -10.00,
-                "consecutiveDropDays": 3,
+                "consecutiveDropDays": 2,
                 "isOneLineLimitDown": True,
             },
             {
@@ -224,7 +227,7 @@ def run_test_push(config: ServerConfig) -> Dict[str, object]:
                 "close": 1392.00,
                 "preClose": 1520.00,
                 "pctChg": -8.42,
-                "consecutiveDropDays": 2,
+                "consecutiveDropDays": 1,
                 "isOneLineLimitDown": False,
             },
         ]

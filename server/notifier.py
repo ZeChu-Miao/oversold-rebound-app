@@ -235,6 +235,11 @@ def send_wxpusher(
     data = resp.json()
     if not data.get("success"):
         raise RuntimeError(f"WxPusher send failed: {data}")
+    items = data.get("data") or []
+    failed = [item for item in items if item.get("code") != 1000]
+    if failed:
+        reasons = "; ".join(f"{item.get('code')}: {item.get('status')}" for item in failed)
+        raise RuntimeError(f"WxPusher delivery failed for recipient(s): {reasons}")
     return data
 
 

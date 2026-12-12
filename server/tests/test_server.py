@@ -16,6 +16,7 @@ from server.notifier import (
     build_push_title,
     render_wechat_html,
     render_wechat_markdown,
+    render_wecom_text_chunks,
     tonghuashun_stock_url,
 )
 
@@ -25,6 +26,10 @@ def make_test_config(data_dir: Path) -> ServerConfig:
         data_dir=data_dir,
         public_base_url="http://1.2.3.4:8080",
         access_token="secret123",
+        wecom_corp_id="",
+        wecom_agent_id="",
+        wecom_secret="",
+        wecom_to_user="@all",
         pushplus_token="dummy-pushplus-token",
         wxpusher_app_token="",
         wxpusher_uid="",
@@ -86,6 +91,33 @@ class WeChatNotifierTests(unittest.TestCase):
         self.assertIn("[万科A (000002)](https://m.10jqka.com.cn/stockpage/hs_000002/)", md_body)
         self.assertIn("`连续3天`", md_body)
         self.assertIn("`一字跌停`", md_body)
+
+    def test_wecom_text_chunks_format_and_stay_under_byte_limit(self) -> None:
+        stocks = [
+            {
+                "code": f"{600000 + i:06d}",
+                "name": f"主板样本{i}",
+                "exchange": "SH",
+                "close": 10.0,
+                "preClose": 11.0,
+                "pctChg": -9.09,
+                "consecutiveDropDays": 2 if i % 5 == 0 else 1,
+                "isOneLineLimitDown": i % 7 == 0,
+            }
+            for i in range(35)
+        ]
+        chunks = render_wecom_text_chunks(
+            "2026-12-11",
+            stocks,
+            review_page_url="http://123.206.213.35:8080/?token=abc",
+        )
+        self.assertGreaterEqual(len(chunks), 2)
+        for chunk in chunks:
+            self.assertLessEqual(len(chunk.encode("utf-8")), 2048)
+        self.assertIn('<a href="https://m.10jqka.com.cn/stockpage/hs_600000/">主板样本0</a>', chunks[0])
+        self.assertIn("[连续2天]", chunks[0])
+        self.assertIn("[一字跌停]", chunks[0])
+        self.assertIn("查看近1年历史复盘", chunks[-1])
 
 
 class FastDailySnapshotJobTests(unittest.TestCase):

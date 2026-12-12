@@ -11,6 +11,10 @@ class ServerConfig:
     public_base_url: str
     access_token: str
     # Personal WeChat push channels (configure any one or more)
+    wecom_corp_id: str
+    wecom_agent_id: str
+    wecom_secret: str
+    wecom_to_user: str
     pushplus_token: str
     wxpusher_app_token: str
     wxpusher_uid: str
@@ -38,6 +42,10 @@ class ServerConfig:
             data_dir=Path(os.environ.get("DATA_DIR", "data")),
             public_base_url=os.environ.get("PUBLIC_BASE_URL", "").strip().rstrip("/"),
             access_token=os.environ.get("ACCESS_TOKEN", "").strip(),
+            wecom_corp_id=os.environ.get("WECOM_CORP_ID", "").strip(),
+            wecom_agent_id=os.environ.get("WECOM_AGENT_ID", "").strip(),
+            wecom_secret=os.environ.get("WECOM_SECRET", "").strip(),
+            wecom_to_user=os.environ.get("WECOM_TO_USER", "@all").strip() or "@all",
             pushplus_token=os.environ.get("PUSHPLUS_TOKEN", "").strip(),
             wxpusher_app_token=os.environ.get("WXPUSHER_APP_TOKEN", "").strip(),
             wxpusher_uid=os.environ.get("WXPUSHER_UID", "").strip(),

@@ -191,6 +191,130 @@ def render_wechat_markdown(
     return "\n".join(lines)
 
 
+def render_wecom_text_chunks(
+    trade_date: str,
+    stocks: Sequence[Mapping[str, object]],
+    review_page_url: str = "",
+    max_bytes: int = 1850,
+) -> List[str]:
+    """
+    Render WeCom self-built app `text` message(s) compatible with personal WeChat plugin (微工作台).
+    Uses native `<a href="...">` clickable links to Tonghuashun and automatically splits messages
+    under WeCom's 2048-byte UTF-8 text limit.
+    """
+    total = len(stocks)
+    streak_cnt = sum(1 for s in stocks if int(s.get("consecutiveDropDays", 1)) >= 2)
+    one_line_cnt = sum(1 for s in stocks if bool(s.get("isOneLineLimitDown", False)))
+    shown_stocks, omitted_count = _select_push_stocks(stocks)
+
+    header = (
+        f"【超跌主板 {trade_date}】\n"
+        f"主板跌幅>7% 共 {total} 只（连跌 {streak_cnt} · 一字跌停 {one_line_cnt}）"
+    )
+    footer_lines: List[str] = []
+    if omitted_count > 0:
+        footer_lines.append(f"…其余 {omitted_count} 只请点击下方复盘网页查看")
+    if review_page_url:
+        footer_lines.append(f'<a href="{review_page_url}">查看近1年历史复盘</a>')
+    footer = "\n".join(footer_lines)
+
+    if total == 0:
+        body = f"{header}\n\n今日收盘无跌幅大于 7% 的 A 股主板个股"
+        return [f"{body}\n\n{footer}".strip()] if footer else [body]
+
+    stock_lines: List[str] = []
+    for item in shown_stocks:
+        code = str(item["code"])
+        name = str(item["name"])
+        pct = float(item["pctChg"])
+        streak = int(item.get("consecutiveDropDays", 1))
+        one_line = bool(item.get("isOneLineLimitDown", False))
+        url = tonghuashun_stock_url(code)
+
+        tags: List[str] = []
+        if streak >= 2:
+            tags.append(f"[连续{streak}天]")
+        if one_line:
+            tags.append("[一字跌停]")
+        tag_suffix = f" {' '.join(tags)}" if tags else ""
+        stock_lines.append(f'<a href="{url}">{name}</a> {pct:.2f}%{tag_suffix}')
+
+    raw_chunks: List[List[str]] = []
+    current: List[str] = []
+    # Reserve space for header/continuation prefix and potential footer.
+    reserve = len(header.encode("utf-8")) + len(footer.encode("utf-8")) + 64
+    budget = max(400, max_bytes - reserve)
+
+    cur_bytes = 0
+    for line in stock_lines:
+        line_bytes = len((line + "\n").encode("utf-8"))
+        if current and cur_bytes + line_bytes > budget:
+            raw_chunks.append(current)
+            current = [line]
+            cur_bytes = line_bytes
+        else:
+            current.append(line)
+            cur_bytes += line_bytes
+    if current:
+        raw_chunks.append(current)
+
+    total_parts = len(raw_chunks)
+    messages: List[str] = []
+    for idx, lines in enumerate(raw_chunks, start=1):
+        prefix = header if idx == 1 else f"【超跌主板 {trade_date} ({idx}/{total_parts})】"
+        if total_parts > 1 and idx == 1:
+            prefix = f"【超跌主板 {trade_date} (1/{total_parts})】\n主板跌幅>7% 共 {total} 只（连跌 {streak_cnt} · 一字跌停 {one_line_cnt}）"
+        parts = [prefix, "", "\n".join(lines)]
+        if idx == total_parts and footer:
+            parts.extend(["", footer])
+        messages.append("\n".join(parts))
+
+    return messages
+
+
+def send_wecom_app(
+    corp_id: str,
+    agent_id: str,
+    secret: str,
+    to_user: str,
+    messages: Sequence[str],
+    timeout: float = 15.0,
+) -> List[Dict[str, object]]:
+    """Send text message(s) via Tencent WeCom self-built app API (visible in personal WeChat via 微工作台)."""
+    token_resp = requests.get(
+        "https://qyapi.weixin.qq.com/cgi-bin/gettoken",
+        params={"corpid": corp_id, "corpsecret": secret},
+        timeout=timeout,
+    )
+    token_resp.raise_for_status()
+    token_data = token_resp.json()
+    if token_data.get("errcode") != 0 or not token_data.get("access_token"):
+        raise RuntimeError(f"WeCom gettoken failed: {token_data}")
+    access_token = str(token_data["access_token"])
+
+    results: List[Dict[str, object]] = []
+    send_url = "https://qyapi.weixin.qq.com/cgi-bin/message/send"
+    for text in messages:
+        resp = requests.post(
+            send_url,
+            params={"access_token": access_token},
+            json={
+                "touser": to_user or "@all",
+                "msgtype": "text",
+                "agentid": int(agent_id),
+                "text": {"content": text},
+            },
+            timeout=timeout,
+        )
+        resp.raise_for_status()
+        data = resp.json()
+        if data.get("errcode") != 0:
+            hint = "（请确认已将服务器公网 IP 加入企业微信应用「企业可信IP」）" if data.get("errcode") == 60020 else ""
+            raise RuntimeError(f"WeCom message/send failed{hint}: {data}")
+        results.append(data)
+    return results
+
+
 def send_pushplus(token: str, title: str, html_content: str, timeout: float = 15.0) -> Dict[str, object]:
     resp = requests.post(
         "https://www.pushplus.plus/send",
@@ -271,9 +395,25 @@ def send_wechat_notifications(
     title = build_push_title(trade_date, stocks)
     html_body = render_wechat_html(trade_date, stocks, review_page_url=config.review_page_url)
     md_body = render_wechat_markdown(trade_date, stocks, review_page_url=config.review_page_url)
+    wecom_chunks = render_wecom_text_chunks(trade_date, stocks, review_page_url=config.review_page_url)
 
     sent_channels: List[str] = []
     errors: List[str] = []
+
+    if config.wecom_corp_id and config.wecom_agent_id and config.wecom_secret:
+        try:
+            send_wecom_app(
+                corp_id=config.wecom_corp_id,
+                agent_id=config.wecom_agent_id,
+                secret=config.wecom_secret,
+                to_user=config.wecom_to_user,
+                messages=wecom_chunks,
+            )
+            sent_channels.append("wecom_app")
+            logger.info("WeChat push sent via WeCom App (%d chunk(s)) for %s", len(wecom_chunks), trade_date)
+        except Exception as exc:
+            errors.append(f"wecom_app: {exc}")
+            logger.error("WeCom App send failed: %s", exc)
 
     if config.pushplus_token:
         try:
@@ -311,6 +451,8 @@ def send_wechat_notifications(
     if not sent_channels and errors:
         raise RuntimeError("All configured WeChat channels failed: " + "; ".join(errors))
     if not sent_channels:
-        logger.warning("No WeChat push channel configured (set PUSHPLUS_TOKEN / WXPUSHER_* / SERVERCHAN_SENDKEY).")
+        logger.warning(
+            "No WeChat push channel configured (set WECOM_* / WXPUSHER_* / PUSHPLUS_TOKEN / SERVERCHAN_SENDKEY)."
+        )
 
     return sent_channels

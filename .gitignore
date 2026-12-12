@@ -1,3 +1,7 @@
+# Secrets / Runtime
+.env
+data/.push_state.json
+
 # Python
 __pycache__/
 *.py[cod]

@@ -1,6 +1,6 @@
 # 超跌主板 (Oversold Rebound Screener)
 
-面向 A 股主板中短期「超跌反弹」策略的轻量 Android App 与盘后自动化数据管道。
+面向 A 股主板中短期「超跌反弹」策略的**个人微信 15:15 准点推送 + 微信内近 1 年历史复盘网页**服务（Docker Compose 一键部署）。
 
 ## 策略规则
 
@@ -9,32 +9,75 @@
 - **盘面标签（仅 2 类）**：
   1. **连续大跌天数**（`连续2天`、`连续3天`...）：严格按连续交易日每日跌幅 `> 7%` 累计计算，不统计间隔大跌。
   2. **一字跌停**：当日 `开盘价 == 最高价 == 最低价 == 收盘价` 且触及主板跌停价（`昨收 × 0.9` 四舍五入到分）。
-- **基本面判断**：程序不做任何基本面自动过滤；点击个股可一键跳转东方财富 / 同花顺 / F10 网页，由本人手动核查基本面。
-- **历史复盘**：支持快速切换并查看**最近 1 年**内任意历史交易日的筛选结果。
+- **基本面手动核查**：程序不做基本面自动过滤；微信推送和复盘网页中点击任意股票，直接打开**同花顺官方手机行情/F10 页**（页面内置一键拉起同花顺 App），由本人手动核查基本面。
+- **近 1 年历史复盘**：每天 15:15 微信推送底部附带「查看近 1 年历史复盘」按钮，手机微信里直接查看最近 1 年内任意交易日筛选结果。
 
-## 仓库结构
+---
 
-```text
-oversold-rebound-app/
-├── .github/workflows/daily-update.yml   # 每个交易日盘后自动拉取并发布近 1 年静态数据
-├── pipeline/                            # Python 数据采集与策略计算管道（Baostock / Tushare）
-│   ├── src/                             # 筛选逻辑、连跌统计、一字跌停判定、按月分片输出
-│   └── tests/                           # 策略核心规则单元测试
-├── data/                                # GitHub Pages 发布的静态 JSON 数据目录（manifest + 按月分片）
-└── android/                             # Kotlin + Jetpack Compose 原生 Android App
+## 整体运行机制（国内轻量服务器 2C2G）
+
+1. **每个交易日 15:15（北京时间，自动跳过周末与法定节假日）**：
+   - 国内机房直连东方财富（新浪自动兜底）按跌幅排序的收盘快照接口，**3 秒内**拉齐当日所有跌幅 `> 7%` 主板股。
+   - 结合本地已存上一交易日入选清单，精确计算 `连续N天` 与 `一字跌停`。
+   - 立即推送到你的**个人版微信**（展示股票名称、跌幅、2 类标签，点击跳同花顺）。
+2. **每个交易日 18:30（静默复核）**：
+   - 使用 8 进程并发 `baostock` 对当日收盘做一次权威不复权复核校验（约 1 分钟），确保近 1 年历史库长期精准无缺漏，且不重复打扰微信。
+3. **微信内近 1 年复盘网页**：
+   - FastAPI 直接托管移动端 H5 复盘页，无需安装任何 App。
+
+---
+
+## 5 分钟上线指南
+
+### 第一步：准备服务器与微信推送 Token
+
+1. **服务器**：购买一台国内地域（上海/北京/杭州/广州）的阿里云或腾讯云轻量应用服务器（2C2G，Ubuntu/Debian，约 ¥38～68/年），在防火墙/安全组放行 `8080` 端口。
+2. **个人微信推送 Token（30 秒搞定，推荐 PushPlus）**：
+   - 电脑打开 [https://www.pushplus.plus/](https://www.pushplus.plus/)
+   - 用你的**个人版微信**扫码登录并关注「pushplus 推送加」公众号
+   - 在网站首页复制你的 **`token`** 字符串备用
+
+### 第二步：在服务器上启动服务
+
+```bash
+git clone https://github.com/ZeChu-Miao/oversold-rebound-app.git
+cd oversold-rebound-app
+
+cp .env.example .env
+nano .env
+# 在 .env 中填入：
+#   PUSHPLUS_TOKEN=你刚才复制的token
+#   PUBLIC_BASE_URL=http://你的服务器公网IP:8080
+#   ACCESS_TOKEN=随便设一个访问密码（例如 mysecret2026）
+
+docker compose up -d --build
 ```
 
-## 快速上手
+### 第三步：测试微信推送 + 回填近 1 年历史（只需执行一次）
 
-### 1. 开启盘后自动更新（GitHub Actions + GitHub Pages）
+```bash
+# 1. 立刻发一条测试消息到你的个人微信，确认通道打通
+docker compose exec screener python -m server.cli test-push
 
-1. 将本仓库推送到 GitHub。
-2. 在仓库 `Settings -> Pages` 中将发布源设置为 `GitHub Actions`（或部署 `data/` 目录）。
-3. 首次运行可手动触发工作流 **Daily A-Share Main Board Screener**（勾选 `full_backfill = true` 生成近 1 年历史数据）。
-4. 之后每个交易日北京时间 16:30 自动增量更新当天收盘结果。
-5. （可选）如果你有 Tushare Token，可在仓库 `Settings -> Secrets -> Actions` 添加 `TUSHARE_TOKEN`，采集速度更快；不配置时默认使用免费的 `baostock`。
+# 2. 一次性回填近 1 年主板历史（国内服务器 8 进程并发约 3~4 分钟）
+docker compose exec screener python -m server.cli backfill
+```
 
-### 2. 编译并安装 Android App
+完成后，每天交易日 15:15 你的个人微信就会准点收到当天主板大跌 > 7% 榜单，点击股票名直接跳同花顺，点击底部按钮随时在微信里复盘近 1 年任意交易日！
 
-1. 使用 Android Studio 打开 `android/` 目录，等待 Gradle Sync 完成。
-2. 直接运行即可查看内置演示数据；点击右上角设置图标填入你的数据地址（例如 `https://<你的用户名>.github.io/<仓库名>/data/`），即可同步真实近 1 年行情并离线复盘。
+---
+
+## 常用运维命令
+
+```bash
+# 查看定时任务与运行日志
+docker compose logs -f
+
+# 手动立即抓取今日收盘并推送微信（--force 可强制重发）
+docker compose exec screener python -m server.cli push-today --force
+
+# 手动触发一次晚间权威复核
+docker compose exec screener python -m server.cli verify-today
+```
+
+> 仓库中同时保留了早前生成的 `android/` 原生客户端工程，如后续仍需独立安卓端，可将 App 数据源直接指向 `http://你的服务器IP:8080/data`。

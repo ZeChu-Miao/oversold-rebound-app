@@ -1,0 +1,233 @@
+from __future__ import annotations
+
+import json
+import logging
+import threading
+from datetime import datetime, timedelta, timezone
+from pathlib import Path
+from typing import Dict, List, Optional
+
+from pipeline.src.providers import BaostockProvider, create_provider
+from pipeline.src.screener import screen_date_range, screen_single_day
+from pipeline.src.snapshot_provider import fetch_today_oversold_snapshot
+from pipeline.src.storage import (
+    LOOKBACK_CALENDAR_DAYS,
+    extract_streaks_for_date,
+    load_existing_data,
+    screened_to_dicts,
+    write_published_dataset,
+)
+from pipeline.src.update_data import STREAK_WARMUP_CALENDAR_DAYS, resolve_latest_closed_trading_date
+
+from .config import ServerConfig
+from .notifier import send_wechat_notifications
+
+logger = logging.getLogger(__name__)
+CST = timezone(timedelta(hours=8))
+
+_job_lock = threading.Lock()
+
+
+def _push_state_path(data_dir: Path) -> Path:
+    return data_dir / ".push_state.json"
+
+
+def _load_push_state(data_dir: Path) -> Dict[str, str]:
+    path = _push_state_path(data_dir)
+    if not path.exists():
+        return {}
+    try:
+        return json.loads(path.read_text(encoding="utf-8"))
+    except Exception:
+        return {}
+
+
+def _save_push_state(data_dir: Path, state: Dict[str, str]) -> None:
+    data_dir.mkdir(parents=True, exist_ok=True)
+    _push_state_path(data_dir).write_text(
+        json.dumps(state, ensure_ascii=False, indent=2) + "\n",
+        encoding="utf-8",
+    )
+
+
+def run_fast_daily_snapshot_and_push(
+    config: ServerConfig,
+    send_push: bool = True,
+    force_push: bool = False,
+    ignore_date_mismatch: bool = False,
+) -> Dict[str, object]:
+    """
+    Fast 15:15 job (~3 seconds):
+    1. Verify today is an actual A-share trading day (skips weekends & holidays).
+    2. Fetch closing snapshot of Main Board stocks with pct_chg < -7.0%.
+    3. Compute consecutiveDropDays from previous stored trading day + isOneLineLimitDown.
+    4. Persist into monthly JSON dataset and push to personal WeChat.
+    """
+    with _job_lock:
+        now_cst = datetime.now(CST)
+        today_iso = now_cst.date().isoformat()
+        expected = None if ignore_date_mismatch else today_iso
+
+        actual_date, bars = fetch_today_oversold_snapshot(expected_date=expected)
+        if not ignore_date_mismatch and actual_date != today_iso:
+            logger.info("Today (%s) is not a trading day (latest=%s). Skipping.", today_iso, actual_date)
+            return {
+                "status": "skipped_non_trading_day",
+                "today": today_iso,
+                "latestTradingDate": actual_date,
+                "pushedChannels": [],
+            }
+
+        existing_days = load_existing_data(config.data_dir)
+        prev_dates = sorted(d for d in existing_days.keys() if d < actual_date)
+        prev_streaks = (
+            extract_streaks_for_date(existing_days[prev_dates[-1]]) if prev_dates else {}
+        )
+
+        screened, _ = screen_single_day(bars, prev_streaks)
+        day_records = [item.to_dict() for item in screened]
+
+        merged = dict(existing_days)
+        merged[actual_date] = day_records
+        manifest = write_published_dataset(config.data_dir, merged)
+
+        pushed_channels: List[str] = []
+        if send_push:
+            push_state = _load_push_state(config.data_dir)
+            if force_push or push_state.get("lastPushedDate") != actual_date:
+                pushed_channels = send_wechat_notifications(config, actual_date, day_records)
+                if pushed_channels:
+                    push_state["lastPushedDate"] = actual_date
+                    push_state["lastPushedAt"] = now_cst.isoformat()
+                    _save_push_state(config.data_dir, push_state)
+            else:
+                logger.info("Already pushed WeChat notification for %s; skipping duplicate.", actual_date)
+
+        return {
+            "status": "ok",
+            "tradeDate": actual_date,
+            "stockCount": len(day_records),
+            "totalTradingDays": len(manifest["tradingDates"]),
+            "pushedChannels": pushed_channels,
+        }
+
+
+def run_authoritative_daily_verify(config: ServerConfig) -> Dict[str, object]:
+    """
+    18:30 evening authoritative verification using multi-process Baostock (or Tushare).
+    Re-verifies latest closed trading day(s) silently without duplicate WeChat push.
+    """
+    with _job_lock:
+        now_cst = datetime.now(CST)
+        today_iso = now_cst.date().isoformat()
+        existing_days = load_existing_data(config.data_dir)
+        existing_dates = sorted(existing_days.keys())
+
+        if not existing_dates:
+            logger.info("No local history found yet; running full 1-year backfill.")
+            return _run_backfill_unlocked(config)
+
+        # Re-verify the last saved date plus any missing trading days up to today.
+        verify_start = existing_dates[-1]
+        with BaostockProvider(workers=config.baostock_workers) as provider:
+            trading_dates = provider.get_trading_dates(verify_start, today_iso)
+            closed_dates = resolve_latest_closed_trading_date(trading_dates, now_cst)
+            if not closed_dates:
+                return {"status": "no_closed_dates", "verifiedDates": []}
+
+            prior_dates = [d for d in existing_dates if d < closed_dates[0]]
+            prev_streaks = (
+                extract_streaks_for_date(existing_days[prior_dates[-1]]) if prior_dates else {}
+            )
+
+            bars_by_date = provider.fetch_daily_bars(
+                start_date=closed_dates[0],
+                end_date=closed_dates[-1],
+                reference_date=closed_dates[-1],
+            )
+            screened, _ = screen_date_range(closed_dates, bars_by_date, initial_streaks=prev_streaks)
+
+        merged = dict(existing_days)
+        merged.update(screened_to_dicts(screened))
+        manifest = write_published_dataset(config.data_dir, merged)
+        logger.info("Authoritative verify finished for dates: %s", closed_dates)
+        return {
+            "status": "ok",
+            "verifiedDates": closed_dates,
+            "latestDate": manifest["latestDate"],
+        }
+
+
+def _run_backfill_unlocked(config: ServerConfig, provider_name: str = "auto") -> Dict[str, object]:
+    now_cst = datetime.now(CST)
+    today_dt = now_cst.date()
+    today_iso = today_dt.isoformat()
+    fetch_start = (
+        today_dt - timedelta(days=LOOKBACK_CALENDAR_DAYS + STREAK_WARMUP_CALENDAR_DAYS)
+    ).isoformat()
+
+    provider = (
+        BaostockProvider(workers=config.baostock_workers)
+        if provider_name == "baostock"
+        else create_provider(provider_name)
+    )
+    with provider:
+        all_dates = provider.get_trading_dates(fetch_start, today_iso)
+        closed_dates = resolve_latest_closed_trading_date(all_dates, now_cst)
+        if not closed_dates:
+            raise RuntimeError("No closed trading dates found for backfill.")
+
+        bars_by_date = provider.fetch_daily_bars(
+            start_date=closed_dates[0],
+            end_date=closed_dates[-1],
+            reference_date=closed_dates[-1],
+        )
+        screened, _ = screen_date_range(closed_dates, bars_by_date)
+
+    manifest = write_published_dataset(config.data_dir, screened_to_dicts(screened))
+    return {
+        "status": "ok",
+        "latestDate": manifest["latestDate"],
+        "windowStartDate": manifest["windowStartDate"],
+        "totalTradingDays": len(manifest["tradingDates"]),
+    }
+
+
+def run_full_backfill(config: ServerConfig, provider_name: str = "auto") -> Dict[str, object]:
+    with _job_lock:
+        return _run_backfill_unlocked(config, provider_name=provider_name)
+
+
+def run_test_push(config: ServerConfig) -> Dict[str, object]:
+    """Send a test personal-WeChat message using latest saved data or sample rows."""
+    existing = load_existing_data(config.data_dir)
+    if existing:
+        latest_date = sorted(existing.keys())[-1]
+        stocks = existing[latest_date]
+    else:
+        latest_date = datetime.now(CST).date().isoformat()
+        stocks = [
+            {
+                "code": "000002",
+                "name": "万科A（测试）",
+                "exchange": "SZ",
+                "close": 6.84,
+                "preClose": 7.60,
+                "pctChg": -10.00,
+                "consecutiveDropDays": 3,
+                "isOneLineLimitDown": True,
+            },
+            {
+                "code": "600519",
+                "name": "贵州茅台（测试）",
+                "exchange": "SH",
+                "close": 1392.00,
+                "preClose": 1520.00,
+                "pctChg": -8.42,
+                "consecutiveDropDays": 2,
+                "isOneLineLimitDown": False,
+            },
+        ]
+
+    channels = send_wechat_notifications(config, latest_date, stocks)
+    return {"status": "ok", "tradeDate": latest_date, "pushedChannels": channels}

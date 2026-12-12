@@ -1,0 +1,5 @@
+baostock>=0.8.9
+requests>=2.31.0
+fastapi>=0.115.0
+uvicorn[standard]>=0.32.0
+apscheduler>=3.10.4

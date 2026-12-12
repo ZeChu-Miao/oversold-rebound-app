@@ -83,6 +83,12 @@ def is_main_board(code: str, exchange: str) -> bool:
     return False
 
 
+def is_st_stock(name: str) -> bool:
+    """Exclude ST / *ST / S*ST / SST risk-warning stocks."""
+    normalized = name.strip().upper().replace(" ", "")
+    return normalized.startswith(("ST", "*ST", "S*ST", "SST"))
+
+
 def compute_pct_chg(close: float, pre_close: float, fallback_pct: Optional[float] = None) -> Optional[float]:
     if pre_close > 0 and close > 0:
         return (close - pre_close) / pre_close * 100.0
@@ -132,6 +138,8 @@ def screen_single_day(
         if not bar.is_trading:
             continue
         if not is_main_board(bar.code, bar.exchange):
+            continue
+        if is_st_stock(bar.name):
             continue
         pct = compute_pct_chg(bar.close, bar.pre_close, bar.pct_chg)
         if pct is None or pct >= DROP_THRESHOLD_PCT:

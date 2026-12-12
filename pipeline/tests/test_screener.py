@@ -55,6 +55,9 @@ class ScreenerStrategyTests(unittest.TestCase):
             DailyBar("2026-12-10", "600036", "SH", "招商银行", 10.0, 10.0, 9.30, 9.30, 10.0),
             # -7.01% high-priced stock -> included (no high price filter)
             DailyBar("2026-12-10", "600519", "SH", "贵州茅台", 1500.0, 1510.0, 1390.0, 1394.85, 1500.0),
+            # ST / *ST Main Board stocks -> excluded
+            DailyBar("2026-12-10", "600180", "SH", "*ST瑞茂", 5.0, 5.0, 4.5, 4.5, 5.0),
+            DailyBar("2026-12-10", "603778", "SH", "ST国晟", 5.0, 5.0, 4.5, 4.5, 5.0),
             # ChiNext -12% -> excluded
             DailyBar("2026-12-10", "300750", "SZ", "宁德时代", 200.0, 200.0, 176.0, 176.0, 200.0),
         ]

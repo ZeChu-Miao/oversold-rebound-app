@@ -94,6 +94,28 @@ def run_fast_daily_snapshot_and_push(
             }
 
         existing_days = load_existing_data(config.data_dir)
+        # Never overwrite an already-saved historical trading date with a live snapshot
+        # (protects past dates if a manual refresh is clicked before market open or on holidays).
+        if actual_date < today_iso and actual_date in existing_days:
+            logger.info(
+                "Refusing to overwrite historical date %s with live snapshot on %s; keeping saved records.",
+                actual_date,
+                today_iso,
+            )
+            push_records = filter_day_for_threshold(existing_days, actual_date, push_threshold)
+            return {
+                "status": "kept_existing_historical_date",
+                "tradeDate": actual_date,
+                "pushSlot": push_slot,
+                "sessionLabel": "尾盘实时" if push_slot == "intraday" else "收盘",
+                "pushThresholdPct": push_threshold,
+                "storageFloorPct": storage_floor,
+                "stockCount": len(push_records),
+                "storedCount": len(existing_days[actual_date]),
+                "totalTradingDays": len(existing_days),
+                "pushedChannels": [],
+            }
+
         prev_dates = sorted(d for d in existing_days.keys() if d < actual_date)
         prev_streaks = (
             extract_streaks_for_date(existing_days[prev_dates[-1]]) if prev_dates else {}

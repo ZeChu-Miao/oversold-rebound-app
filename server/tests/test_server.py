@@ -4,6 +4,7 @@ import base64
 import struct
 import tempfile
 import unittest
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from unittest.mock import patch
 
@@ -79,10 +80,14 @@ class FastDailySnapshotJobTests(unittest.TestCase):
     def test_snapshot_computes_streak_from_previous_day_and_dedupes_push(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             data_dir = Path(tmp)
+            today_dt = datetime.now(timezone(timedelta(hours=8))).date()
+            day_m2 = (today_dt - timedelta(days=2)).isoformat()
+            day_m1 = (today_dt - timedelta(days=1)).isoformat()
+            day_0 = today_dt.isoformat()
             write_published_dataset(
                 data_dir,
                 {
-                    "2026-12-09": [
+                    day_m2: [
                         {
                             "code": "000002",
                             "name": "万科A",
@@ -94,7 +99,7 @@ class FastDailySnapshotJobTests(unittest.TestCase):
                             "isOneLineLimitDown": False,
                         }
                     ],
-                    "2026-12-10": [
+                    day_m1: [
                         {
                             "code": "000002",
                             "name": "万科A",
@@ -111,16 +116,16 @@ class FastDailySnapshotJobTests(unittest.TestCase):
             )
             cfg = make_test_config(data_dir)
             today_bars = [
-                DailyBar("2026-12-11", "000002", "SZ", "万科A", 6.84, 6.84, 6.84, 6.84, 7.60, -10.0),
-                DailyBar("2026-12-11", "600519", "SH", "贵州茅台", 1500.0, 1510.0, 1380.0, 1390.0, 1520.0, -8.55),
+                DailyBar(day_0, "000002", "SZ", "万科A", 6.84, 6.84, 6.84, 6.84, 7.60, -10.0),
+                DailyBar(day_0, "600519", "SH", "贵州茅台", 1500.0, 1510.0, 1380.0, 1390.0, 1520.0, -8.55),
                 # Between -5% and -7%: stored for webpage switching (>5%), NOT pushed in default >7% WeChat alert
-                DailyBar("2026-12-11", "600036", "SH", "招商银行", 40.0, 40.0, 37.5, 37.6, 40.0, -6.0),
+                DailyBar(day_0, "600036", "SH", "招商银行", 40.0, 40.0, 37.5, 37.6, 40.0, -6.0),
                 # ST stock must be excluded
-                DailyBar("2026-12-11", "600180", "SH", "*ST瑞茂", 4.5, 4.5, 4.5, 4.5, 5.0, -10.0),
+                DailyBar(day_0, "600180", "SH", "*ST瑞茂", 4.5, 4.5, 4.5, 4.5, 5.0, -10.0),
             ]
 
             with (
-                patch("server.jobs.fetch_today_oversold_snapshot", return_value=("2026-12-11", today_bars)),
+                patch("server.jobs.fetch_today_oversold_snapshot", return_value=(day_0, today_bars)),
                 patch("server.notifier.send_wecom_app", return_value=[{"errcode": 0}]) as mock_push,
             ):
                 # 14:30 intraday slot sends with "尾盘实时"
@@ -180,6 +185,44 @@ class FastDailySnapshotJobTests(unittest.TestCase):
                 res = run_fast_daily_snapshot_and_push(cfg, send_push=True, ignore_date_mismatch=False)
                 self.assertEqual(res["status"], "skipped_non_trading_day")
                 self.assertEqual(mock_push.call_count, 0)
+
+    def test_manual_refresh_never_overwrites_existing_past_date(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            data_dir = Path(tmp)
+            write_published_dataset(
+                data_dir,
+                {
+                    "2026-12-11": [
+                        {
+                            "code": "002261",
+                            "name": "拓维信息",
+                            "exchange": "SZ",
+                            "close": 28.81,
+                            "preClose": 32.01,
+                            "pctChg": -10.0,
+                            "consecutiveDropDays": 1,
+                            "isOneLineLimitDown": False,
+                        }
+                    ]
+                },
+                drop_threshold_pct=5.0,
+            )
+            cfg = make_test_config(data_dir)
+            fake_new_bars = [
+                DailyBar("2026-12-11", "002786", "SZ", "银宝山新", 7.8, 7.8, 7.1, 7.1, 7.89, -10.01),
+            ]
+            with patch("server.jobs.fetch_today_oversold_snapshot", return_value=("2026-12-11", fake_new_bars)):
+                res = run_fast_daily_snapshot_and_push(
+                    cfg,
+                    send_push=False,
+                    ignore_date_mismatch=True,
+                )
+            self.assertEqual(res["status"], "kept_existing_historical_date")
+            # Original 2026-12-11 data must remain untouched
+            from pipeline.src.storage import load_existing_data
+
+            saved = load_existing_data(data_dir)["2026-12-11"]
+            self.assertEqual([x["code"] for x in saved], ["002261"])
 
 
 class FastApiEndpointTests(unittest.TestCase):

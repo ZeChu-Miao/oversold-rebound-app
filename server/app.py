@@ -18,6 +18,11 @@ from pipeline.src.financials import (
     financials_path,
     load_financials_store,
 )
+from pipeline.src.market_cap import (
+    attach_float_market_cap,
+    float_shares_path,
+    load_float_shares_store,
+)
 from pipeline.src.storage import (
     count_days_for_threshold,
     filter_day_for_threshold,
@@ -217,6 +222,7 @@ def create_app(config: Optional[ServerConfig] = None) -> FastAPI:
         }
 
     fin_cache: Dict[str, object] = {"mtime": -1.0, "quarters": {}}
+    shares_cache: Dict[str, object] = {"mtime": -1.0, "shares": {}}
 
     def get_quarters_map() -> Dict[str, List[Dict[str, object]]]:
         path = financials_path(cfg.data_dir)
@@ -227,6 +233,16 @@ def create_app(config: Optional[ServerConfig] = None) -> FastAPI:
             fin_cache["quarters"] = load_financials_store(cfg.data_dir).get("quarters") or {}
             fin_cache["mtime"] = mtime
         return fin_cache["quarters"]  # type: ignore[return-value]
+
+    def get_shares_map() -> Dict[str, float]:
+        path = float_shares_path(cfg.data_dir)
+        if not path.exists():
+            return {}
+        mtime = path.stat().st_mtime
+        if mtime != shares_cache["mtime"]:
+            shares_cache["shares"] = load_float_shares_store(cfg.data_dir).get("shares") or {}
+            shares_cache["mtime"] = mtime
+        return shares_cache["shares"]  # type: ignore[return-value]
 
     @app.get("/api/days/{trade_date}", dependencies=[Depends(verify_access)])
     def api_day(
@@ -244,6 +260,7 @@ def create_app(config: Optional[ServerConfig] = None) -> FastAPI:
             active_threshold,
         )
         stocks = attach_financials_to_stocks(stocks, get_quarters_map(), trade_date)
+        stocks = attach_float_market_cap(stocks, get_shares_map())
         return {
             "date": trade_date,
             "thresholdPct": active_threshold,

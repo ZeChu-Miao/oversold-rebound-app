@@ -116,22 +116,26 @@
       overflow: hidden;
     }
     .card-main {
-      display: flex; justify-content: space-between; align-items: center;
+      display: flex; justify-content: space-between; align-items: center; gap: 10px;
       padding: 12px 14px 10px;
       text-decoration: none; color: inherit;
     }
-    .stock-top { display: flex; align-items: center; gap: 6px; }
-    .stock-name { font-size: 15px; font-weight: 600; }
+    .card-left { min-width: 0; flex: 1; }
+    .stock-top { display: flex; align-items: center; gap: 6px; min-width: 0; }
+    .stock-name { font-size: 15px; font-weight: 600; white-space: nowrap; }
     .ex-badge {
       font-size: 10px; color: var(--muted); background: #f1f5f9;
-      padding: 1px 4px; border-radius: 4px;
+      padding: 1px 4px; border-radius: 4px; flex-shrink: 0;
     }
-    .stock-code { font-size: 12px; color: var(--muted); }
-    .tags { display: flex; gap: 6px; margin-top: 6px; flex-wrap: wrap; }
-    .tag { font-size: 11px; font-weight: 600; padding: 2px 7px; border-radius: 5px; }
+    .stock-code { font-size: 12px; color: var(--muted); flex-shrink: 0; }
+    .tags { display: flex; align-items: center; gap: 6px; margin-top: 5px; flex-wrap: wrap; }
+    .tag { font-size: 11px; font-weight: 600; padding: 2px 7px; border-radius: 5px; white-space: nowrap; }
     .tag-streak { background: var(--streak-bg); color: var(--streak-fg); }
     .tag-limit { background: var(--limit-bg); color: var(--limit-fg); }
-    .right { text-align: right; }
+    .float-cap {
+      font-size: 11px; color: var(--muted); white-space: nowrap;
+    }
+    .right { text-align: right; flex-shrink: 0; }
     .pct { font-size: 17px; font-weight: 700; color: var(--drop); }
     .ths-hint { font-size: 11px; color: var(--muted); margin-top: 3px; }
 
@@ -290,6 +294,15 @@
       const num = Number(yoy);
       const sign = num > 0 ? "+" : "";
       return `${sign}${num.toFixed(1)}%`;
+    }
+
+    function formatFloatCap(capYi) {
+      if (capYi === null || capYi === undefined) return "";
+      const val = Number(capYi);
+      if (!Number.isFinite(val) || val <= 0) return "";
+      if (val >= 10000) return `${(val / 10000).toFixed(2)}万亿`;
+      if (val >= 100) return `${Math.round(val)}亿`;
+      return `${val.toFixed(1)}亿`;
     }
 
     function syncThresholdSelect() {
@@ -566,10 +579,14 @@
         if (s.isOneLineLimitDown) {
           tags.push(`<span class="tag tag-limit">一字跌停</span>`);
         }
+        const floatCapText = formatFloatCap(s.floatMarketCap);
+        if (floatCapText) {
+          tags.push(`<span class="float-cap">流通 ${floatCapText}</span>`);
+        }
         return `
           <div class="card">
             <a class="card-main" href="${url}">
-              <div>
+              <div class="card-left">
                 <div class="stock-top">
                   <span class="stock-name">${s.name}</span>
                   <span class="ex-badge">${s.exchange === "SH" ? "沪" : "深"}</span>

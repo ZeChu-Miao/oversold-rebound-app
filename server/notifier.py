@@ -61,9 +61,12 @@ def render_wecom_text_chunks(
     shown_stocks, omitted_count = _select_push_stocks(stocks)
 
     label_suffix = f" {session_label}" if session_label else ""
+    has_financials = any(bool(s.get("quarterDots")) for s in shown_stocks)
+    legend_line = "\n近4季单季净利(旧→新)：🟢盈增 🟡盈降 🔴亏损" if has_financials else ""
     header = (
         f"【超跌主板 {trade_date}{label_suffix}】\n"
         f"主板跌幅>{thr}% 共 {total} 只（连跌 {streak_cnt} · 一字跌停 {one_line_cnt}）"
+        f"{legend_line}"
     )
     footer_lines: List[str] = []
     if omitted_count > 0:
@@ -91,6 +94,9 @@ def render_wecom_text_chunks(
             tags.append(f"[连续{streak}天]")
         if one_line:
             tags.append("[一字跌停]")
+        dots = str(item.get("quarterDots") or "").strip()
+        if dots:
+            tags.append(dots)
         tag_suffix = f" {' '.join(tags)}" if tags else ""
         stock_lines.append(f'<a href="{url}">{name}</a> {pct:.2f}%{tag_suffix}')
 
@@ -120,6 +126,7 @@ def render_wecom_text_chunks(
             prefix = (
                 f"【超跌主板 {trade_date}{label_suffix} (1/{total_parts})】\n"
                 f"主板跌幅>{thr}% 共 {total} 只（连跌 {streak_cnt} · 一字跌停 {one_line_cnt}）"
+                f"{legend_line}"
             )
         parts = [prefix, "", "\n".join(lines)]
         if idx == total_parts and footer:

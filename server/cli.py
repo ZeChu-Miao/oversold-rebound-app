@@ -9,6 +9,7 @@ from .jobs import (
     run_authoritative_daily_verify,
     run_fast_daily_snapshot_and_push,
     run_full_backfill,
+    run_sync_financials,
     run_test_push,
 )
 
@@ -39,6 +40,8 @@ def main() -> None:
     )
 
     sub.add_parser("verify-today", help="Run authoritative Baostock verification for latest closed day")
+    p_fin = sub.add_parser("sync-financials", help="Sync Main Board single-quarter net profit records")
+    p_fin.add_argument("--periods", type=int, default=14, help="Number of recent quarter-end periods to fetch")
     sub.add_parser("test-push", help="Send a test message to your personal WeChat via WeCom app")
 
     args = parser.parse_args()
@@ -56,6 +59,8 @@ def main() -> None:
         )
     elif args.command == "verify-today":
         result = run_authoritative_daily_verify(cfg)
+    elif args.command == "sync-financials":
+        result = run_sync_financials(cfg, periods=args.periods)
     elif args.command == "test-push":
         result = run_test_push(cfg)
     else:

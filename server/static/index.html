@@ -13,12 +13,16 @@
       --border: #e2e8f0;
       --primary: #1e3a5f;
       --drop: #0e8a4e;
+      --rise: #c62828;
       --streak-bg: #fff3e0;
       --streak-fg: #c25e00;
       --limit-bg: #ffebee;
       --limit-fg: #c62828;
       --banner-bg: #e8f0fe;
       --banner-fg: #1a56db;
+      --dot-growth: #16a34a;
+      --dot-profit-down: #eab308;
+      --dot-loss: #dc2626;
     }
     * { box-sizing: border-box; }
     body {
@@ -72,12 +76,17 @@
     }
     .controls { padding: 10px 16px 6px; }
     .summary-row {
-      display: flex; justify-content: space-between; align-items: center;
+      display: flex; justify-content: space-between; align-items: center; gap: 8px;
       font-size: 12px; color: var(--muted); margin-bottom: 8px;
+    }
+    .summary-right { display: flex; align-items: center; gap: 8px; }
+    .fin-select {
+      height: 24px; border: 1px solid var(--border); background: var(--card); color: var(--text);
+      border-radius: 6px; padding: 0 6px; font-size: 11px;
     }
     .sort-btn {
       border: none; background: transparent; color: var(--primary);
-      font-size: 12px; font-weight: 600; cursor: pointer; padding: 2px 4px;
+      font-size: 12px; font-weight: 600; cursor: pointer; padding: 2px 2px; white-space: nowrap;
     }
     .chips { display: flex; gap: 8px; overflow-x: auto; padding-bottom: 4px; }
     .chip {
@@ -91,10 +100,14 @@
     }
     .list { padding: 6px 16px; display: flex; flex-direction: column; gap: 8px; }
     .card {
-      display: flex; justify-content: space-between; align-items: center;
-      background: var(--card); border-radius: 12px; padding: 12px 14px;
-      text-decoration: none; color: inherit;
+      background: var(--card); border-radius: 12px;
       box-shadow: 0 1px 2px rgba(15, 23, 42, 0.05);
+      overflow: hidden;
+    }
+    .card-main {
+      display: flex; justify-content: space-between; align-items: center;
+      padding: 12px 14px 10px;
+      text-decoration: none; color: inherit;
     }
     .stock-top { display: flex; align-items: center; gap: 6px; }
     .stock-name { font-size: 15px; font-weight: 600; }
@@ -110,6 +123,57 @@
     .right { text-align: right; }
     .pct { font-size: 17px; font-weight: 700; color: var(--drop); }
     .ths-hint { font-size: 11px; color: var(--muted); margin-top: 3px; }
+
+    /* Compact single-line 4-quarter trend footer */
+    .fin-bar {
+      display: flex; justify-content: space-between; align-items: center; gap: 8px;
+      padding: 7px 14px 9px;
+      border-top: 1px solid #f1f5f9;
+      cursor: pointer; user-select: none;
+      background: #fafbfd;
+    }
+    .fin-summary {
+      display: flex; align-items: center; gap: 7px;
+      min-width: 0; font-size: 11.5px; color: #475569;
+    }
+    .dots { display: inline-flex; align-items: center; gap: 3px; flex-shrink: 0; }
+    .dot {
+      width: 7px; height: 7px; border-radius: 50%; display: inline-block;
+    }
+    .dot-growth { background: var(--dot-growth); }
+    .dot-profit_down { background: var(--dot-profit-down); }
+    .dot-loss { background: var(--dot-loss); }
+    .fin-latest-text {
+      white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+    }
+    .fin-toggle {
+      font-size: 11px; color: var(--muted); flex-shrink: 0; font-weight: 500;
+    }
+
+    /* Expandable 3-column single-quarter table */
+    .fin-drawer {
+      display: none;
+      padding: 4px 14px 10px;
+      background: #fafbfd;
+      border-top: 1px dashed #e2e8f0;
+    }
+    .fin-drawer.open { display: block; }
+    .fin-table {
+      width: 100%; border-collapse: collapse; font-size: 12px;
+    }
+    .fin-table th {
+      text-align: left; font-weight: 500; color: var(--muted);
+      padding: 4px 0; font-size: 11px;
+    }
+    .fin-table th.num, .fin-table td.num { text-align: right; }
+    .fin-table td { padding: 4px 0; border-top: 1px solid #f1f5f9; }
+    .yoy-pos { color: var(--rise); font-weight: 600; }
+    .yoy-neg { color: var(--drop); font-weight: 600; }
+    .fin-footnote {
+      margin-top: 6px; font-size: 10.5px; color: #94a3b8;
+      display: flex; justify-content: space-between;
+    }
+
     .empty {
       text-align: center; padding: 48px 16px; color: var(--muted); font-size: 14px;
     }
@@ -152,7 +216,15 @@
     <div class="controls">
       <div class="summary-row">
         <span id="summaryText">正在加载近 1 年交易日...</span>
-        <button id="sortBtn" class="sort-btn" onclick="cycleSort()">排序：按跌幅</button>
+        <div class="summary-right">
+          <select id="finFilterSelect" class="fin-select" onchange="setFinFilter(this.value)" aria-label="业绩辅助筛选">
+            <option value="ALL">全部业绩</option>
+            <option value="LATEST_GROWTH">最新盈增</option>
+            <option value="ALL_PROFIT">近4季全盈利</option>
+            <option value="NO_LATEST_LOSS">排除最新亏损</option>
+          </select>
+          <button id="sortBtn" class="sort-btn" onclick="cycleSort()">按跌幅</button>
+        </div>
       </div>
       <div class="chips" id="chipRow">
         <button class="chip active" data-filter="ALL" onclick="setFilter('ALL')">全部</button>
@@ -176,10 +248,12 @@
     let selectedDate = "";
     let currentStocks = [];
     let currentFilter = "ALL";
+    let finFilter = "ALL";
     let sortMode = "DROP"; // DROP | STREAK
     let defaultThresholdPct = 7;
     let minThresholdPct = 5;
     let activeThresholdPct = 7;
+    let expandedCodes = new Set();
 
     const WEEKDAYS = ["周日", "周一", "周二", "周三", "周四", "周五", "周六"];
 
@@ -198,6 +272,13 @@
       el.textContent = msg;
       el.style.display = "block";
       setTimeout(() => { el.style.display = "none"; }, 2600);
+    }
+
+    function formatYoy(yoy) {
+      if (yoy === null || yoy === undefined) return "--";
+      const num = Number(yoy);
+      const sign = num > 0 ? "+" : "";
+      return `${sign}${num.toFixed(1)}%`;
     }
 
     function syncThresholdSelect() {
@@ -280,6 +361,7 @@
 
     async function loadDay(dateStr) {
       selectedDate = dateStr;
+      expandedCodes.clear();
       document.getElementById("dateSelect").value = dateStr;
 
       const idx = tradingDates.indexOf(dateStr);
@@ -300,7 +382,7 @@
       const data = await res.json();
       currentStocks = data.stocks || [];
       document.getElementById("summaryText").textContent =
-        `共 ${data.total} 只 · 连跌 ${data.consecutiveCount} · 一字跌停 ${data.oneLineCount}`;
+        `共 ${data.total} 只 · 连跌 ${data.consecutiveCount} · 一字 ${data.oneLineCount}`;
       renderList();
     }
 
@@ -349,11 +431,95 @@
       renderList();
     }
 
+    function setFinFilter(mode) {
+      finFilter = mode;
+      renderList();
+    }
+
     function cycleSort() {
       sortMode = sortMode === "DROP" ? "STREAK" : "DROP";
       document.getElementById("sortBtn").textContent =
-        sortMode === "DROP" ? "排序：按跌幅" : "排序：按连跌天数";
+        sortMode === "DROP" ? "按跌幅" : "按连跌";
       renderList();
+    }
+
+    function toggleQuarterDetail(code) {
+      if (expandedCodes.has(code)) {
+        expandedCodes.delete(code);
+      } else {
+        expandedCodes.add(code);
+      }
+      const drawer = document.getElementById(`fin-drawer-${code}`);
+      const toggle = document.getElementById(`fin-toggle-${code}`);
+      if (drawer && toggle) {
+        const isOpen = expandedCodes.has(code);
+        drawer.classList.toggle("open", isOpen);
+        toggle.textContent = isOpen ? "收起 ▴" : "4季 ▾";
+      }
+    }
+
+    function matchesFinFilter(s) {
+      if (finFilter === "ALL") return true;
+      const qs = s.quarters || [];
+      const latest = s.latestQuarter;
+      if (!latest) return false;
+      if (finFilter === "LATEST_GROWTH") return latest.status === "growth";
+      if (finFilter === "NO_LATEST_LOSS") return latest.status !== "loss";
+      if (finFilter === "ALL_PROFIT") return qs.length > 0 && qs.every(q => q.status !== "loss");
+      return true;
+    }
+
+    function renderFinSection(s) {
+      const qs = s.quarters || [];
+      if (qs.length === 0) return "";
+      const latest = s.latestQuarter || qs[qs.length - 1];
+      const isOpen = expandedCodes.has(s.code);
+      const dotsHtml = qs
+        .map(q => `<span class="dot dot-${q.status}" title="${q.period}"></span>`)
+        .join("");
+      const latestYoy = formatYoy(latest.yoyPct);
+      const latestSummary = `${latest.period} 单季 ${latest.netProfitText} (${latestYoy})`;
+
+      // Show newest quarter on top in the expanded table (matches Tonghuashun)
+      const rowsHtml = qs.slice().reverse().map(q => {
+        const yoyText = formatYoy(q.yoyPct);
+        const yoyClass = q.yoyPct === null || q.yoyPct === undefined
+          ? ""
+          : (Number(q.yoyPct) > 0 ? "yoy-pos" : "yoy-neg");
+        return `
+          <tr>
+            <td><span class="dot dot-${q.status}" style="margin-right:5px;vertical-align:middle;"></span>${q.period}</td>
+            <td class="num">${q.netProfitText}</td>
+            <td class="num ${yoyClass}">${yoyText}</td>
+          </tr>
+        `;
+      }).join("");
+
+      return `
+        <div class="fin-bar" onclick="toggleQuarterDetail('${s.code}')">
+          <div class="fin-summary">
+            <span class="dots">${dotsHtml}</span>
+            <span class="fin-latest-text">${latestSummary}</span>
+          </div>
+          <span id="fin-toggle-${s.code}" class="fin-toggle">${isOpen ? "收起 ▴" : "4季 ▾"}</span>
+        </div>
+        <div id="fin-drawer-${s.code}" class="fin-drawer ${isOpen ? "open" : ""}">
+          <table class="fin-table">
+            <thead>
+              <tr>
+                <th>单季度</th>
+                <th class="num">归母净利润</th>
+                <th class="num">同比</th>
+              </tr>
+            </thead>
+            <tbody>${rowsHtml}</tbody>
+          </table>
+          <div class="fin-footnote">
+            <span>绿=盈增 · 黄=盈降 · 红=亏损（旧→新）</span>
+            <span>截至 ${selectedDate} 已公告</span>
+          </div>
+        </div>
+      `;
     }
 
     function renderList() {
@@ -362,6 +528,7 @@
         if (currentFilter === "STREAK" && s.consecutiveDropDays < 2) return false;
         if (currentFilter === "LIMIT" && !s.isOneLineLimitDown) return false;
         if (currentFilter === "NO_LIMIT" && s.isOneLineLimitDown) return false;
+        if (!matchesFinFilter(s)) return false;
         if (q && !s.code.includes(q) && !s.name.toLowerCase().includes(q)) return false;
         return true;
       });
@@ -389,20 +556,23 @@
           tags.push(`<span class="tag tag-limit">一字跌停</span>`);
         }
         return `
-          <a class="card" href="${url}">
-            <div>
-              <div class="stock-top">
-                <span class="stock-name">${s.name}</span>
-                <span class="ex-badge">${s.exchange === "SH" ? "沪" : "深"}</span>
-                <span class="stock-code">${s.code}</span>
+          <div class="card">
+            <a class="card-main" href="${url}">
+              <div>
+                <div class="stock-top">
+                  <span class="stock-name">${s.name}</span>
+                  <span class="ex-badge">${s.exchange === "SH" ? "沪" : "深"}</span>
+                  <span class="stock-code">${s.code}</span>
+                </div>
+                ${tags.length ? `<div class="tags">${tags.join("")}</div>` : ""}
               </div>
-              ${tags.length ? `<div class="tags">${tags.join("")}</div>` : ""}
-            </div>
-            <div class="right">
-              <div class="pct">${Number(s.pctChg).toFixed(2)}%</div>
-              <div class="ths-hint">收 ${Number(s.close).toFixed(2)} · 同花顺 &rsaquo;</div>
-            </div>
-          </a>
+              <div class="right">
+                <div class="pct">${Number(s.pctChg).toFixed(2)}%</div>
+                <div class="ths-hint">收 ${Number(s.close).toFixed(2)} · 同花顺 &rsaquo;</div>
+              </div>
+            </a>
+            ${renderFinSection(s)}
+          </div>
         `;
       }).join("");
     }

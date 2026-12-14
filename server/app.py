@@ -13,6 +13,11 @@ from fastapi import Depends, FastAPI, Header, HTTPException, Query
 from fastapi.responses import FileResponse, HTMLResponse, PlainTextResponse
 from fastapi.staticfiles import StaticFiles
 
+from pipeline.src.financials import (
+    attach_financials_to_stocks,
+    financials_path,
+    load_financials_store,
+)
 from pipeline.src.storage import (
     count_days_for_threshold,
     filter_day_for_threshold,
@@ -21,7 +26,7 @@ from pipeline.src.storage import (
 
 from .config import ServerConfig
 from .jobs import (
-    run_authoritative_daily_verify,
+    run_evening_recheck,
     run_fast_daily_snapshot_and_push,
 )
 from .wecom_crypto import verify_and_decrypt_wecom_echostr
@@ -81,19 +86,14 @@ def create_app(config: Optional[ServerConfig] = None) -> FastAPI:
                 misfire_grace_time=1800,
             )
             scheduler.add_job(
-                func=run_fast_daily_snapshot_and_push,
+                func=run_evening_recheck,
                 trigger=CronTrigger(
                     day_of_week="mon-fri",
                     hour=cfg.daily_verify_hour,
                     minute=cfg.daily_verify_minute,
                     timezone="Asia/Shanghai",
                 ),
-                kwargs={
-                    "config": cfg,
-                    "send_push": False,
-                    "force_push": False,
-                    "push_slot": "recheck",
-                },
+                kwargs={"config": cfg},
                 id="daily_evening_recheck",
                 replace_existing=True,
                 misfire_grace_time=3600,
@@ -212,6 +212,18 @@ def create_app(config: Optional[ServerConfig] = None) -> FastAPI:
             "dayCounts": counts,
         }
 
+    fin_cache: Dict[str, object] = {"mtime": -1.0, "quarters": {}}
+
+    def get_quarters_map() -> Dict[str, List[Dict[str, object]]]:
+        path = financials_path(cfg.data_dir)
+        if not path.exists():
+            return {}
+        mtime = path.stat().st_mtime
+        if mtime != fin_cache["mtime"]:
+            fin_cache["quarters"] = load_financials_store(cfg.data_dir).get("quarters") or {}
+            fin_cache["mtime"] = mtime
+        return fin_cache["quarters"]  # type: ignore[return-value]
+
     @app.get("/api/days/{trade_date}", dependencies=[Depends(verify_access)])
     def api_day(
         trade_date: str,
@@ -227,6 +239,7 @@ def create_app(config: Optional[ServerConfig] = None) -> FastAPI:
             trade_date,
             active_threshold,
         )
+        stocks = attach_financials_to_stocks(stocks, get_quarters_map(), trade_date)
         return {
             "date": trade_date,
             "thresholdPct": active_threshold,

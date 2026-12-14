@@ -7,6 +7,11 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Dict, List
 
+from pipeline.src.financials import (
+    attach_financials_to_stocks,
+    load_financials_store,
+    sync_financials,
+)
 from pipeline.src.providers import BaostockProvider
 from pipeline.src.screener import screen_date_range, screen_single_day
 from pipeline.src.snapshot_provider import fetch_today_oversold_snapshot
@@ -136,6 +141,8 @@ def run_fast_daily_snapshot_and_push(
 
         # Daily WeChat push always uses the fixed default push_threshold (7%).
         push_records = filter_day_for_threshold(merged, actual_date, push_threshold)
+        quarters_map = load_financials_store(config.data_dir).get("quarters") or {}
+        push_records = attach_financials_to_stocks(push_records, quarters_map, actual_date)
         session_label = "尾盘实时" if push_slot == "intraday" else "收盘"
         slot_date_key = f"lastPushedDate_{push_slot}"
         slot_at_key = f"lastPushedAt_{push_slot}"
@@ -277,12 +284,42 @@ def run_full_backfill(config: ServerConfig) -> Dict[str, object]:
         return _run_backfill_unlocked(config)
 
 
+def run_sync_financials(config: ServerConfig, periods: int = 14) -> Dict[str, object]:
+    """Fetch & persist Main Board single-quarter financial records."""
+    with _job_lock:
+        now_cst = datetime.now(CST).date()
+        return sync_financials(config.data_dir, anchor=now_cst, periods_to_fetch=periods)
+
+
+def run_evening_recheck(config: ServerConfig) -> Dict[str, object]:
+    """
+    18:30 silent evening maintenance:
+    1. Recheck today's closing snapshot (without resending WeChat push).
+    2. Incrementally refresh the latest 2 financial report periods (~2-3s).
+    """
+    snap = run_fast_daily_snapshot_and_push(
+        config,
+        send_push=False,
+        force_push=False,
+        push_slot="recheck",
+    )
+    fin_result: Dict[str, object]
+    try:
+        fin_result = run_sync_financials(config, periods=2)
+    except Exception as exc:
+        logger.warning("Evening financial incremental sync failed: %s", exc)
+        fin_result = {"status": "error", "error": str(exc)}
+    return {"snapshot": snap, "financials": fin_result}
+
+
 def run_test_push(config: ServerConfig) -> Dict[str, object]:
     """Send a test personal-WeChat message using latest saved data at default push threshold (7%)."""
     existing = load_existing_data(config.data_dir)
     if existing:
         latest_date = sorted(existing.keys())[-1]
         stocks = filter_day_for_threshold(existing, latest_date, config.drop_threshold_pct)
+        quarters_map = load_financials_store(config.data_dir).get("quarters") or {}
+        stocks = attach_financials_to_stocks(stocks, quarters_map, latest_date)
     else:
         latest_date = datetime.now(CST).date().isoformat()
         stocks = [

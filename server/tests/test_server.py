@@ -58,6 +58,7 @@ class WeComNotifierTests(unittest.TestCase):
                 "pctChg": -9.09,
                 "consecutiveDropDays": 2 if i % 5 == 0 else 1,
                 "isOneLineLimitDown": i % 7 == 0,
+                "quarterDots": "🔴🟢🟢🔴" if i == 0 else "🟢🟢🟢🟢",
             }
             for i in range(35)
         ]
@@ -69,6 +70,8 @@ class WeComNotifierTests(unittest.TestCase):
         self.assertGreaterEqual(len(chunks), 2)
         for chunk in chunks:
             self.assertLessEqual(len(chunk.encode("utf-8")), 2048)
+        self.assertIn("近4季单季净利(旧→新)", chunks[0])
+        self.assertIn("🔴🟢🟢🔴", chunks[0])
         self.assertIn(f'<a href="{tonghuashun_stock_url("600000")}">主板样本0</a>', chunks[0])
         self.assertIn("[连续2天]", chunks[0])
         self.assertIn("[一字跌停]", chunks[0])

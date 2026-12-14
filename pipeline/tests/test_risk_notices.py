@@ -52,6 +52,12 @@ class RiskNoticesTests(unittest.TestCase):
         self.assertIsNone(
             classify_title_risk("博菲电气:股票交易异常波动公告", ["股票交易异常波动"])
         )
+        self.assertIsNone(
+            classify_title_risk(
+                "*ST铖昌:关于公司股票交易撤销退市风险警示暨停复牌的公告",
+                ["撤销退市风险警示"],
+            )
+        )
 
     def test_body_clarification_extracts_real_cooling_quotes_and_skips_boilerplate(self) -> None:
         huasheng_text = """

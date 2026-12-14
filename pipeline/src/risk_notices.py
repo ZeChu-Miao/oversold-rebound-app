@@ -100,8 +100,18 @@ def classify_title_risk(title: str, columns: Sequence[str] = ()) -> Optional[Tup
     cols_text = " ".join(str(c) for c in columns if c)
     combined = f"{t} {cols_text}"
 
-    # 1. Delisting / ST risk
-    if any(
+    # 1. Delisting / ST risk (exclude 撤销退市风险警示 / 摘帽 announcements)
+    is_delisting_revoked = any(
+        k in t
+        for k in (
+            "撤销退市风险警示",
+            "撤销风险警示",
+            "撤销其他风险警示",
+            "撤消退市风险警示",
+            "撤消风险警示",
+        )
+    )
+    if not is_delisting_revoked and any(
         k in combined
         for k in (
             "终止上市",

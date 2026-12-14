@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import logging
+import re
 import time
 from typing import Dict, List, Optional, Tuple
 
@@ -18,6 +19,59 @@ EASTMONEY_HEADERS = {
     "Referer": "https://quote.eastmoney.com/",
     "Connection": "close",
 }
+
+SINA_HEADERS = {
+    "User-Agent": (
+        "Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
+        "AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36"
+    ),
+    "Referer": "https://finance.sina.com.cn/",
+    "Connection": "close",
+}
+
+
+def _get_text_with_retry(
+    url: str,
+    params: Optional[Dict[str, str]] = None,
+    headers: Optional[Dict[str, str]] = None,
+    timeout: float = 10.0,
+    retries: int = 3,
+) -> str:
+    last_exc: Optional[Exception] = None
+    for attempt in range(1, retries + 1):
+        try:
+            resp = requests.get(url, params=params, headers=headers, timeout=timeout)
+            resp.raise_for_status()
+            return resp.text
+        except Exception as exc:
+            last_exc = exc
+            if attempt < retries:
+                time.sleep(0.5 * attempt)
+    assert last_exc is not None
+    raise last_exc
+
+
+def parse_tencent_realtime_date(body: str) -> str:
+    """Parse YYYY-MM-DD from Tencent quote `v_sh000001="1~...~20261214153500~..."`."""
+    match = re.search(r'"([^"]+)"', body)
+    if not match:
+        raise ValueError(f"Unexpected Tencent quote format: {body[:120]}")
+    parts = match.group(1).split("~")
+    if len(parts) <= 30 or len(parts[30]) < 8 or not parts[30][:8].isdigit():
+        raise ValueError(f"Missing timestamp field in Tencent quote: {body[:120]}")
+    raw = parts[30][:8]
+    return f"{raw[:4]}-{raw[4:6]}-{raw[6:8]}"
+
+
+def parse_sina_realtime_date(body: str) -> str:
+    """Parse YYYY-MM-DD from Sina quote `var hq_str_sh000001="...,2026-12-14,15:35:57,..."`."""
+    match = re.search(r'"([^"]+)"', body)
+    if not match:
+        raise ValueError(f"Unexpected Sina quote format: {body[:120]}")
+    parts = match.group(1).split(",")
+    if len(parts) <= 30 or not re.fullmatch(r"\d{4}-\d{2}-\d{2}", parts[30].strip()):
+        raise ValueError(f"Missing date field in Sina quote: {body[:120]}")
+    return parts[30].strip()
 
 
 def _get_json_with_retry(
@@ -52,39 +106,48 @@ def _to_float(val: object) -> float:
 
 def fetch_latest_ashare_trading_date(timeout: float = 10.0) -> str:
     """
-    Query Shanghai Composite Index latest daily kline date (YYYY-MM-DD).
-    Uses Eastmoney with automatic Sina fallback so transient drops never fail the 15:15 job.
+    Query Shanghai Composite Index (sh000001) real-time quote date (YYYY-MM-DD).
+    Uses real-time quote endpoints (Tencent -> Sina -> Eastmoney) so today's date
+    is available immediately at 15:00/15:15 without waiting for daily kline settlement.
     """
     try:
-        payload = _get_json_with_retry(
-            url="https://push2his.eastmoney.com/api/qt/stock/kline/get",
-            params={
-                "secid": "1.000001",
-                "fields1": "f1",
-                "fields2": "f51",
-                "klt": "101",
-                "fqt": "0",
-                "lmt": "1",
-                "end": "20500101",
-            },
-            headers=EASTMONEY_HEADERS,
+        body = _get_text_with_retry(
+            url="https://qt.gtimg.cn/q=sh000001",
+            headers={"Connection": "close"},
             timeout=timeout,
         )
-        klines = ((payload if isinstance(payload, dict) else {}).get("data") or {}).get("klines") or []
-        if klines:
-            return str(klines[-1]).split(",")[0].strip()
+        return parse_tencent_realtime_date(body)
     except Exception as exc:
-        logger.warning("Eastmoney trading date query failed (%s), falling back to Sina.", exc)
+        logger.warning("Tencent real-time trading date query failed (%s), falling back to Sina.", exc)
 
-    sina_payload = _get_json_with_retry(
-        url="https://quotes.sina.cn/cn/api/json_v2.php/CN_MarketDataService.getKLineData",
-        params={"symbol": "sh000001", "scale": "240", "ma": "no", "datalen": "1"},
-        headers={"Referer": "https://finance.sina.com.cn/", "Connection": "close"},
+    try:
+        body = _get_text_with_retry(
+            url="https://hq.sinajs.cn/list=sh000001",
+            headers=SINA_HEADERS,
+            timeout=timeout,
+        )
+        return parse_sina_realtime_date(body)
+    except Exception as exc:
+        logger.warning("Sina real-time trading date query failed (%s), falling back to Eastmoney.", exc)
+
+    payload = _get_json_with_retry(
+        url="https://push2his.eastmoney.com/api/qt/stock/kline/get",
+        params={
+            "secid": "1.000001",
+            "fields1": "f1",
+            "fields2": "f51",
+            "klt": "101",
+            "fqt": "0",
+            "lmt": "1",
+            "end": "20500101",
+        },
+        headers=EASTMONEY_HEADERS,
         timeout=timeout,
     )
-    if isinstance(sina_payload, list) and sina_payload and "day" in sina_payload[-1]:
-        return str(sina_payload[-1]["day"]).strip()[:10]
-    raise RuntimeError(f"Unable to determine latest A-share trading date from Eastmoney or Sina: {sina_payload}")
+    klines = ((payload if isinstance(payload, dict) else {}).get("data") or {}).get("klines") or []
+    if klines:
+        return str(klines[-1]).split(",")[0].strip()
+    raise RuntimeError(f"Unable to determine latest A-share trading date: {payload}")
 
 
 def fetch_eastmoney_oversold_snapshot(
@@ -255,13 +318,13 @@ def fetch_today_oversold_snapshot(
         return actual_date, []
 
     try:
-        return actual_date, fetch_eastmoney_oversold_snapshot(
+        return actual_date, fetch_sina_oversold_snapshot(
             actual_date,
             drop_threshold_pct=drop_threshold_pct,
         )
     except Exception as exc:
-        logger.warning("Eastmoney snapshot failed (%s), falling back to Sina.", exc)
-        return actual_date, fetch_sina_oversold_snapshot(
+        logger.warning("Sina snapshot failed (%s), falling back to Eastmoney.", exc)
+        return actual_date, fetch_eastmoney_oversold_snapshot(
             actual_date,
             drop_threshold_pct=drop_threshold_pct,
         )

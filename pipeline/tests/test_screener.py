@@ -12,6 +12,10 @@ from pipeline.src.screener import (
     is_one_line_limit_down,
     screen_date_range,
 )
+from pipeline.src.snapshot_provider import (
+    parse_sina_realtime_date,
+    parse_tencent_realtime_date,
+)
 from pipeline.src.storage import (
     extract_streaks_for_date,
     load_existing_data,
@@ -154,6 +158,12 @@ class ScreenerStrategyTests(unittest.TestCase):
 
             manifest_disk = json.loads((data_dir / "manifest.json").read_text(encoding="utf-8"))
             self.assertEqual(manifest_disk["latestDate"], "2026-12-11")
+
+    def test_realtime_trading_date_parsers(self) -> None:
+        qq = 'v_sh000001="1~上证指数~000001~3632.59~3629.10~3630.06~517912118~0~0~0.00~0~0.00~0~0.00~0~0.00~0~0.00~0~0.00~0~0.00~0~0.00~0~0.00~0~0.00~0~~20261214153500~3.49~0.10";'
+        sina = 'var hq_str_sh000001="上证指数,3630,3629,3632,3648,3622,0,0,517,714,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,2026-12-14,15:35:57,00,";'
+        self.assertEqual(parse_tencent_realtime_date(qq), "2026-12-14")
+        self.assertEqual(parse_sina_realtime_date(sina), "2026-12-14")
 
 
 if __name__ == "__main__":

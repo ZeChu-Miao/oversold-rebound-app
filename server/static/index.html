@@ -37,38 +37,46 @@
       position: sticky; top: 0; z-index: 10;
       background: var(--card);
       border-bottom: 1px solid var(--border);
-      padding: 12px 16px;
-      display: flex; justify-content: space-between; align-items: center; gap: 8px;
+      padding: 11px 14px;
+      display: flex; justify-content: space-between; align-items: center; gap: 10px;
     }
-    .title { font-size: 17px; font-weight: 700; }
-    .subtitle { font-size: 11px; color: var(--muted); margin-top: 2px; }
-    .header-actions { display: flex; align-items: center; gap: 6px; }
+    .header-left { min-width: 0; flex: 1; }
+    .title { font-size: 17px; font-weight: 700; line-height: 1.2; }
+    .subtitle {
+      font-size: 11px; color: var(--muted); margin-top: 2px;
+      white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+    }
+    .header-actions { display: flex; align-items: center; gap: 6px; flex-shrink: 0; }
     .threshold-select {
       height: 30px; border: 1px solid var(--border); background: #f8fafc; color: var(--primary);
-      border-radius: 8px; padding: 0 8px; font-size: 12px; font-weight: 600;
+      border-radius: 8px; padding: 0 6px; font-size: 12px; font-weight: 600;
+      white-space: nowrap; flex-shrink: 0;
     }
     .btn-refresh {
       height: 30px; border: 1px solid var(--border); background: var(--card); color: var(--primary);
       border-radius: 8px; padding: 0 10px; font-size: 12px; font-weight: 600; cursor: pointer;
+      white-space: nowrap; flex-shrink: 0;
     }
     .btn-refresh:disabled { opacity: 0.5; }
     .date-bar {
       background: var(--card); padding: 10px 12px;
       border-bottom: 1px solid var(--border);
-      display: flex; align-items: center; gap: 8px;
+      display: flex; align-items: center; gap: 6px;
     }
     .step-btn {
       border: 1px solid var(--border); background: #f8fafc; color: var(--text);
-      width: 34px; height: 34px; border-radius: 8px; font-size: 16px; cursor: pointer;
+      width: 32px; height: 34px; border-radius: 8px; font-size: 16px; cursor: pointer;
+      flex-shrink: 0; display: inline-flex; align-items: center; justify-content: center;
     }
     .step-btn:disabled { opacity: 0.35; cursor: not-allowed; }
     .date-select {
-      flex: 1; height: 34px; border: 1px solid var(--border); border-radius: 8px;
-      padding: 0 10px; font-size: 14px; font-weight: 600; background: #fff; color: var(--text);
+      flex: 1; min-width: 0; height: 34px; border: 1px solid var(--border); border-radius: 8px;
+      padding: 0 8px; font-size: 13.5px; font-weight: 600; background: #fff; color: var(--text);
     }
     .latest-btn {
       border: none; background: var(--primary); color: #fff;
       border-radius: 8px; padding: 0 10px; height: 34px; font-size: 12px; font-weight: 600; cursor: pointer;
+      white-space: nowrap; flex-shrink: 0;
     }
     .review-banner {
       background: var(--banner-bg); color: var(--banner-fg);
@@ -79,10 +87,13 @@
       display: flex; justify-content: space-between; align-items: center; gap: 8px;
       font-size: 12px; color: var(--muted); margin-bottom: 8px;
     }
-    .summary-right { display: flex; align-items: center; gap: 8px; }
+    #summaryText {
+      min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+    }
+    .summary-right { display: flex; align-items: center; gap: 8px; flex-shrink: 0; }
     .fin-select {
-      height: 24px; border: 1px solid var(--border); background: var(--card); color: var(--text);
-      border-radius: 6px; padding: 0 6px; font-size: 11px;
+      height: 26px; border: 1px solid var(--border); background: var(--card); color: var(--text);
+      border-radius: 6px; padding: 0 6px; font-size: 11px; white-space: nowrap; flex-shrink: 0;
     }
     .sort-btn {
       border: none; background: transparent; color: var(--primary);
@@ -187,17 +198,17 @@
 <body>
   <div class="wrap">
     <header>
-      <div>
+      <div class="header-left">
         <div class="title">超跌主板</div>
-        <div id="subtitleText" class="subtitle">A股主板收盘跌幅 &gt; 7% · 点击个股跳同花顺</div>
+        <div id="subtitleText" class="subtitle">A股主板 · 收盘跌幅 &gt; 7%</div>
       </div>
       <div class="header-actions">
         <select id="thresholdSelect" class="threshold-select" onchange="onThresholdChange(this.value)" aria-label="临时切换跌幅阈值">
-          <option value="5">跌幅 &gt; 5%</option>
-          <option value="6">跌幅 &gt; 6%</option>
-          <option value="7" selected>跌幅 &gt; 7% (默认)</option>
-          <option value="8">跌幅 &gt; 8%</option>
-          <option value="9">跌幅 &gt; 9%</option>
+          <option value="5">&gt; 5%</option>
+          <option value="6">&gt; 6%</option>
+          <option value="7" selected>&gt; 7% (默认)</option>
+          <option value="8">&gt; 8%</option>
+          <option value="9">&gt; 9%</option>
           <option value="custom">自定义...</option>
         </select>
         <button id="refreshBtn" class="btn-refresh" onclick="triggerToday()">刷新</button>
@@ -294,12 +305,12 @@
         const opt = document.createElement("option");
         opt.value = valStr;
         opt.dataset.custom = "1";
-        opt.textContent = `跌幅 > ${valStr}%`;
+        opt.textContent = `> ${valStr}%`;
         sel.insertBefore(opt, sel.querySelector('option[value="custom"]'));
         sel.value = valStr;
       }
       document.getElementById("subtitleText").textContent =
-        `A股主板收盘跌幅 > ${activeThresholdPct}% · 每日推送默认 > ${defaultThresholdPct}%`;
+        `A股主板 · 收盘跌幅 > ${activeThresholdPct}%`;
     }
 
     function updateBanner() {

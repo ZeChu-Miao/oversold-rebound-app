@@ -99,10 +99,14 @@ def create_app(config: Optional[ServerConfig] = None) -> FastAPI:
                 misfire_grace_time=3600,
             )
             scheduler.start()
+            intraday_desc = (
+                f"{cfg.intraday_push_hour:02d}:{cfg.intraday_push_minute:02d}"
+                if cfg.intraday_push_hour >= 0
+                else "disabled"
+            )
             logger.info(
-                "Scheduler started (Asia/Shanghai): intraday %02d:%02d, close %02d:%02d (>%g%%), verify %02d:%02d",
-                cfg.intraday_push_hour,
-                cfg.intraday_push_minute,
+                "Scheduler started (Asia/Shanghai): intraday %s, close %02d:%02d (>%g%%), verify %02d:%02d",
+                intraday_desc,
                 cfg.daily_push_hour,
                 cfg.daily_push_minute,
                 cfg.drop_threshold_pct,

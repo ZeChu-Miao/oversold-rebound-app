@@ -320,7 +320,7 @@
         notes.push(`历史复盘 ${selectedDate} ${weekdayLabel(selectedDate)}`);
       }
       if (activeThresholdPct !== defaultThresholdPct) {
-        notes.push(`临时筛选 >${activeThresholdPct}%（不影响每日 14:30 / 15:05 默认 >${defaultThresholdPct}% 微信推送）`);
+        notes.push(`临时筛选 >${activeThresholdPct}%（不影响每日 15:05 收盘默认 >${defaultThresholdPct}% 微信推送）`);
       }
       if (notes.length > 0) {
         banner.textContent = notes.join(" · ");

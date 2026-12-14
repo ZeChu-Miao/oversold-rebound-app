@@ -33,7 +33,7 @@ def make_test_config(data_dir: Path, **overrides: object) -> ServerConfig:
         wecom_to_user="@all",
         wecom_callback_token="",
         wecom_encoding_aes_key="",
-        intraday_push_hour=14,
+        intraday_push_hour=-1,
         intraday_push_minute=30,
         daily_push_hour=15,
         daily_push_minute=5,
@@ -361,6 +361,31 @@ class FastApiEndpointTests(unittest.TestCase):
                 },
             )
             self.assertEqual(bad.status_code, 403)
+
+    def test_default_scheduler_disables_intraday_push(self) -> None:
+        with patch.dict("os.environ", {}, clear=True):
+            cfg = ServerConfig.from_env()
+            self.assertEqual(cfg.intraday_push_hour, -1)
+            self.assertEqual(cfg.daily_push_hour, 15)
+            self.assertEqual(cfg.daily_push_minute, 5)
+
+        with tempfile.TemporaryDirectory() as tmp:
+            registered_ids = []
+
+            def fake_add_job(self_sched, *args, **kwargs):
+                registered_ids.append(kwargs.get("id"))
+
+            cfg = make_test_config(Path(tmp), enable_scheduler=True, intraday_push_hour=-1)
+            with (
+                patch("server.app.BackgroundScheduler.add_job", autospec=True, side_effect=fake_add_job),
+                patch("server.app.BackgroundScheduler.start", autospec=True),
+                patch("server.app.BackgroundScheduler.shutdown", autospec=True),
+            ):
+                with TestClient(create_app(cfg)):
+                    pass
+
+            self.assertNotIn("daily_intraday_push", registered_ids)
+            self.assertEqual(registered_ids, ["daily_close_push", "daily_evening_recheck"])
 
 
 if __name__ == "__main__":

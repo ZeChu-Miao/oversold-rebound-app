@@ -371,6 +371,27 @@ def invalidate_risk_cache_for_date(data_dir: Path, trade_date: str) -> None:
                 logger.warning("Failed to persist cache invalidation for %s: %s", trade_date, exc)
 
 
+def _get_json_with_retry(
+    url: str,
+    params: Dict[str, str],
+    timeout: float = 8.0,
+    retries: int = 3,
+) -> Dict[str, object]:
+    last_exc: Optional[Exception] = None
+    for attempt in range(1, retries + 1):
+        try:
+            resp = requests.get(url, params=params, headers=EASTMONEY_HEADERS, timeout=timeout)
+            resp.raise_for_status()
+            payload = resp.json()
+            return payload if isinstance(payload, dict) else {}
+        except Exception as exc:
+            last_exc = exc
+            if attempt < retries:
+                time.sleep(0.35 * attempt)
+    assert last_exc is not None
+    raise last_exc
+
+
 def _fetch_notice_list_batch(
     codes: Sequence[str],
     begin_date: str,
@@ -381,7 +402,7 @@ def _fetch_notice_list_batch(
     for i in range(0, len(codes), 15):
         chunk = codes[i : i + 15]
         for page in range(1, 5):
-            resp = requests.get(
+            payload = _get_json_with_retry(
                 EASTMONEY_NOTICE_LIST_URL,
                 params={
                     "sr": "-1",
@@ -395,11 +416,9 @@ def _fetch_notice_list_batch(
                     "f_node": "0",
                     "s_node": "0",
                 },
-                headers=EASTMONEY_HEADERS,
                 timeout=timeout,
             )
-            resp.raise_for_status()
-            lst = ((resp.json() or {}).get("data") or {}).get("list") or []
+            lst = ((payload.get("data") or {}).get("list") or [])
             results.extend(lst)
             if len(lst) < 100:
                 break
@@ -407,14 +426,12 @@ def _fetch_notice_list_batch(
 
 
 def _fetch_notice_body(art_code: str, timeout: float = 8.0) -> str:
-    resp = requests.get(
+    payload = _get_json_with_retry(
         EASTMONEY_NOTICE_BODY_URL,
         params={"art_code": art_code, "client_source": "web", "page_index": "1"},
-        headers=EASTMONEY_HEADERS,
         timeout=timeout,
     )
-    resp.raise_for_status()
-    return str(((resp.json() or {}).get("data") or {}).get("notice_content") or "")
+    return str(((payload.get("data") or {}).get("notice_content") or ""))
 
 
 def _dedupe_stock_risks(items: List[Dict[str, object]]) -> List[Dict[str, object]]:
@@ -544,8 +561,9 @@ def fetch_risk_notices_for_date(
                     to_fetch.append(art)
 
     fetched_excerpts: Dict[str, List[str]] = {}
+    had_body_failure = False
     if to_fetch:
-        with ThreadPoolExecutor(max_workers=min(6, len(to_fetch))) as pool:
+        with ThreadPoolExecutor(max_workers=min(3, len(to_fetch))) as pool:
             fut_map = {pool.submit(_fetch_notice_body, art, timeout): art for art in to_fetch}
             for fut in as_completed(fut_map):
                 art = fut_map[fut]
@@ -553,6 +571,7 @@ def fetch_risk_notices_for_date(
                     raw_body = fut.result()
                     fetched_excerpts[art] = extract_body_clarification_excerpts(raw_body)
                 except Exception as exc:
+                    had_body_failure = True
                     logger.warning("Failed to fetch notice body %s: %s", art, exc)
 
     with _cache_lock:
@@ -579,16 +598,17 @@ def fetch_risk_notices_for_date(
 
         deduped = {code: _dedupe_stock_risks(items) for code, items in risks_by_code.items()}
 
-        # Merge with any previously cached codes for this date
-        prev_day = day_cache.get(trade_date) or {}
-        merged_codes = sorted(set(prev_day.get("codes") or []) | set(unique_codes))
-        merged_by_code = dict(prev_day.get("byCode") or {})
-        merged_by_code.update(deduped)
-        day_cache[trade_date] = {
-            "fetchedTs": now_ts,
-            "codes": merged_codes,
-            "byCode": merged_by_code,
-        }
+        # Only cache the day result if all candidate bodies succeeded (prevents caching partial misses)
+        if not had_body_failure:
+            prev_day = day_cache.get(trade_date) or {}
+            merged_codes = sorted(set(prev_day.get("codes") or []) | set(unique_codes))
+            merged_by_code = dict(prev_day.get("byCode") or {})
+            merged_by_code.update(deduped)
+            day_cache[trade_date] = {
+                "fetchedTs": now_ts,
+                "codes": merged_codes,
+                "byCode": merged_by_code,
+            }
         try:
             _save_cache_unlocked(data_dir)
         except Exception as exc:

@@ -596,8 +596,9 @@
         const res = await fetch(apiUrl("/api/trigger-today?push=false&ignore_date_mismatch=true"), { method: "POST" });
         const data = await res.json();
         if (!res.ok) throw new Error(data.detail || "拉取失败");
-        showToast(`已更新 ${data.tradeDate}（默认 >${data.pushThresholdPct}% 共 ${data.stockCount} 只）`);
         await loadManifest(false);
+        const count = dayCounts[data.tradeDate] ?? currentStocks.length;
+        showToast(`已更新 ${data.tradeDate}（>${activeThresholdPct}% 共 ${count} 只）`);
       } catch (e) {
         showToast("刷新失败：" + e.message);
       } finally {

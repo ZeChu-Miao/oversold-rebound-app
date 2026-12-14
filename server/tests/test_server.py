@@ -70,7 +70,7 @@ class WeComNotifierTests(unittest.TestCase):
         self.assertGreaterEqual(len(chunks), 2)
         for chunk in chunks:
             self.assertLessEqual(len(chunk.encode("utf-8")), 2048)
-        self.assertIn("近4季单季净利(旧→新)", chunks[0])
+        self.assertIn("近4季单季净利(新→旧)", chunks[0])
         self.assertIn("🔴🟢🟢🔴", chunks[0])
         self.assertIn(f'<a href="{tonghuashun_stock_url("600000")}">主板样本0</a>', chunks[0])
         self.assertIn("[连续2天]", chunks[0])

@@ -39,14 +39,14 @@ class SingleQuarterFinancialsTests(unittest.TestCase):
         self.assertEqual(by_period["26Q3"]["status"], "loss")
         self.assertAlmostEqual(float(by_period["26Q3"]["yoyPct"]), -334.85, places=1)
 
-        # Point-in-time on 2026-12-14 (after 26Q3 notice 2026-10-29) -> 25Q4, 26Q1, 26Q2, 26Q3 = 🔴🟢🟢🔴
+        # Point-in-time on 2026-12-14 (after 26Q3 notice 2026-10-29) -> newest first: 26Q3, 26Q2, 26Q1, 25Q4 = 🔴🟢🟢🔴
         q_dec = get_recent_quarters_as_of({"002786": quarters}, "002786", "2026-12-14", limit=4)
-        self.assertEqual([q["period"] for q in q_dec], ["25Q4", "26Q1", "26Q2", "26Q3"])
+        self.assertEqual([q["period"] for q in q_dec], ["26Q3", "26Q2", "26Q1", "25Q4"])
         self.assertEqual("".join(q["dot"] for q in q_dec), "🔴🟢🟢🔴")
 
         # Point-in-time on 2026-10-28 (1 day BEFORE 26Q3 notice!) -> must NOT leak 26Q3!
         q_before_q3 = get_recent_quarters_as_of({"002786": quarters}, "002786", "2026-10-28", limit=4)
-        self.assertEqual([q["period"] for q in q_before_q3], ["25Q3", "25Q4", "26Q1", "26Q2"])
+        self.assertEqual([q["period"] for q in q_before_q3], ["26Q2", "26Q1", "25Q4", "25Q3"])
 
     def test_status_classification_and_formatting(self) -> None:
         self.assertEqual(classify_quarter_status(100.0, 12.5), "growth")

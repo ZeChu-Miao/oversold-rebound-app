@@ -317,14 +317,14 @@ def get_recent_quarters_as_of(
     """
     Point-in-time lookup (zero look-ahead bias):
     Return up to `limit` most recent single-quarter records whose `noticeDate <= as_of_date`,
-    ordered oldest -> newest (matching left-to-right trend dots).
+    ordered newest -> oldest (leftmost dot is always the most recent quarter).
     """
     items = quarters_by_code.get(code)
     if not items:
         return []
     eligible = [dict(q) for q in items if str(q.get("noticeDate", "")) <= as_of_date]
-    eligible.sort(key=lambda q: str(q.get("reportDate", "")))
-    return eligible[-limit:]
+    eligible.sort(key=lambda q: str(q.get("reportDate", "")), reverse=True)
+    return eligible[:limit]
 
 
 def attach_financials_to_stocks(
@@ -333,13 +333,13 @@ def attach_financials_to_stocks(
     as_of_date: str,
     limit: int = 4,
 ) -> List[Dict[str, object]]:
-    """Enrich screened stock records with point-in-time recent 4 single quarters."""
+    """Enrich screened stock records with point-in-time recent 4 single quarters (newest -> oldest)."""
     enriched: List[Dict[str, object]] = []
     for item in stocks:
         rec = dict(item)
         quarters = get_recent_quarters_as_of(quarters_by_code, str(rec["code"]), as_of_date, limit=limit)
         rec["quarters"] = quarters
         rec["quarterDots"] = "".join(str(q.get("dot", "")) for q in quarters)
-        rec["latestQuarter"] = quarters[-1] if quarters else None
+        rec["latestQuarter"] = quarters[0] if quarters else None
         enriched.append(rec)
     return enriched

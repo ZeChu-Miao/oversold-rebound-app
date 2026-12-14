@@ -472,7 +472,7 @@
     function renderFinSection(s) {
       const qs = s.quarters || [];
       if (qs.length === 0) return "";
-      const latest = s.latestQuarter || qs[qs.length - 1];
+      const latest = s.latestQuarter || qs[0];
       const isOpen = expandedCodes.has(s.code);
       const dotsHtml = qs
         .map(q => `<span class="dot dot-${q.status}" title="${q.period}"></span>`)
@@ -480,8 +480,8 @@
       const latestYoy = formatYoy(latest.yoyPct);
       const latestSummary = `${latest.period} 单季 ${latest.netProfitText} (${latestYoy})`;
 
-      // Show newest quarter on top in the expanded table (matches Tonghuashun)
-      const rowsHtml = qs.slice().reverse().map(q => {
+      // Already ordered newest -> oldest (leftmost dot = top row = most recent quarter)
+      const rowsHtml = qs.map(q => {
         const yoyText = formatYoy(q.yoyPct);
         const yoyClass = q.yoyPct === null || q.yoyPct === undefined
           ? ""
@@ -515,8 +515,8 @@
             <tbody>${rowsHtml}</tbody>
           </table>
           <div class="fin-footnote">
-            <span>绿=盈增 · 黄=盈降 · 红=亏损（旧→新）</span>
-            <span>截至 ${selectedDate} 已公告</span>
+            <span>绿盈增 · 黄盈降 · 红亏损（新→旧）</span>
+            <span>截至 ${selectedDate}</span>
           </div>
         </div>
       `;

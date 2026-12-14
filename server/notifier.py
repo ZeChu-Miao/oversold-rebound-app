@@ -62,7 +62,7 @@ def render_wecom_text_chunks(
 
     label_suffix = f" {session_label}" if session_label else ""
     has_financials = any(bool(s.get("quarterDots")) for s in shown_stocks)
-    legend_line = "\n近4季单季净利(旧→新)：🟢盈增 🟡盈降 🔴亏损" if has_financials else ""
+    legend_line = "\n近4季单季净利(新→旧)：🟢盈增 🟡盈降 🔴亏损" if has_financials else ""
     header = (
         f"【超跌主板 {trade_date}{label_suffix}】\n"
         f"主板跌幅>{thr}% 共 {total} 只（连跌 {streak_cnt} · 一字跌停 {one_line_cnt}）"

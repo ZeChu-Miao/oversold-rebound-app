@@ -12,7 +12,6 @@ from pipeline.src.financials import (
     load_financials_store,
     sync_financials,
 )
-from pipeline.src.market_cap import sync_float_shares
 from pipeline.src.providers import BaostockProvider
 from pipeline.src.screener import screen_date_range, screen_single_day
 from pipeline.src.snapshot_provider import fetch_today_oversold_snapshot
@@ -292,18 +291,11 @@ def run_sync_financials(config: ServerConfig, periods: int = 14) -> Dict[str, ob
         return sync_financials(config.data_dir, anchor=now_cst, periods_to_fetch=periods)
 
 
-def run_sync_float_shares(config: ServerConfig) -> Dict[str, object]:
-    """Fetch & persist Main Board float shares (亿股) for historical float market cap estimation."""
-    with _job_lock:
-        return sync_float_shares(config.data_dir)
-
-
 def run_evening_recheck(config: ServerConfig) -> Dict[str, object]:
     """
     18:30 silent evening maintenance:
     1. Recheck today's closing snapshot (without resending WeChat push).
     2. Incrementally refresh the latest 2 financial report periods (~2-3s).
-    3. Refresh Main Board float shares for historical float market cap display (~2-3s).
     """
     snap = run_fast_daily_snapshot_and_push(
         config,
@@ -317,13 +309,7 @@ def run_evening_recheck(config: ServerConfig) -> Dict[str, object]:
     except Exception as exc:
         logger.warning("Evening financial incremental sync failed: %s", exc)
         fin_result = {"status": "error", "error": str(exc)}
-    shares_result: Dict[str, object]
-    try:
-        shares_result = run_sync_float_shares(config)
-    except Exception as exc:
-        logger.warning("Evening float shares sync failed: %s", exc)
-        shares_result = {"status": "error", "error": str(exc)}
-    return {"snapshot": snap, "financials": fin_result, "floatShares": shares_result}
+    return {"snapshot": snap, "financials": fin_result}
 
 
 def run_test_push(config: ServerConfig) -> Dict[str, object]:

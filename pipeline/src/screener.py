@@ -23,7 +23,6 @@ class DailyBar:
     pre_close: float
     pct_chg: Optional[float] = None
     is_trading: bool = True
-    float_market_cap: Optional[float] = None  # 流通市值（亿元）
 
     @property
     def symbol(self) -> str:
@@ -40,14 +39,13 @@ class ScreenedStock:
     pct_chg: float
     consecutive_drop_days: int
     is_one_line_limit_down: bool
-    float_market_cap: Optional[float] = None  # 流通市值（亿元）
 
     @property
     def symbol(self) -> str:
         return f"{self.exchange}.{self.code}"
 
     def to_dict(self) -> Dict[str, object]:
-        payload: Dict[str, object] = {
+        return {
             "code": self.code,
             "name": self.name,
             "exchange": self.exchange,
@@ -57,9 +55,6 @@ class ScreenedStock:
             "consecutiveDropDays": self.consecutive_drop_days,
             "isOneLineLimitDown": self.is_one_line_limit_down,
         }
-        if self.float_market_cap is not None and self.float_market_cap > 0:
-            payload["floatMarketCap"] = round(self.float_market_cap, 2)
-        return payload
 
 
 def parse_symbol(raw: str) -> Tuple[str, str]:
@@ -165,7 +160,6 @@ def screen_single_day(
                 pct_chg=pct,
                 consecutive_drop_days=streak,
                 is_one_line_limit_down=is_one_line_limit_down(bar),
-                float_market_cap=bar.float_market_cap,
             )
         )
 

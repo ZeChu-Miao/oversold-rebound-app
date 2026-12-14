@@ -11,7 +11,6 @@ from unittest.mock import patch
 from cryptography.hazmat.primitives.ciphers import Cipher, algorithms, modes
 from fastapi.testclient import TestClient
 
-from pipeline.src.market_cap import save_float_shares_store
 from pipeline.src.screener import DailyBar
 from pipeline.src.storage import write_published_dataset
 from server.app import create_app
@@ -258,7 +257,6 @@ class FastApiEndpointTests(unittest.TestCase):
                             "pctChg": -10.0,
                             "consecutiveDropDays": 2,
                             "isOneLineLimitDown": True,
-                            "floatMarketCap": 664.2,
                         },
                         {
                             "code": "600036",
@@ -274,7 +272,6 @@ class FastApiEndpointTests(unittest.TestCase):
                 },
                 drop_threshold_pct=5.0,
             )
-            save_float_shares_store(data_dir, {"600036": 206.29})
             client = TestClient(create_app(make_test_config(data_dir)))
 
             health = client.get("/health")
@@ -310,8 +307,6 @@ class FastApiEndpointTests(unittest.TestCase):
             self.assertEqual(day5["total"], 2)
             self.assertEqual(day5["stocks"][0]["code"], "000002")
             self.assertEqual(day5["stocks"][0]["consecutiveDropDays"], 2)
-            self.assertEqual(day5["stocks"][0]["floatMarketCap"], 664.2)
-            self.assertAlmostEqual(day5["stocks"][1]["floatMarketCap"], round(37.6 * 206.29, 2), places=2)
             self.assertEqual(day5["consecutiveCount"], 1)
 
             # Server push threshold stays untouched at 7.0%

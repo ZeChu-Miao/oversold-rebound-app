@@ -177,7 +177,7 @@ def fetch_eastmoney_oversold_snapshot(
             "fid": "f3",
             # SH Main Board (m:1+t:2) & SZ Main Board (m:0+t:6, m:0+t:13)
             "fs": "m:1+t:2,m:0+t:6,m:0+t:13",
-            "fields": "f2,f3,f12,f13,f14,f15,f16,f17,f18,f21",
+            "fields": "f2,f3,f12,f13,f14,f15,f16,f17,f18",
         }
         payload = _get_json_with_retry(url, params=params, headers=EASTMONEY_HEADERS, timeout=timeout)
         data = (payload if isinstance(payload, dict) else {}).get("data") or {}
@@ -203,9 +203,6 @@ def fetch_eastmoney_oversold_snapshot(
             if not is_main_board(code, exchange):
                 continue
 
-            raw_f21 = _to_float(item.get("f21"))
-            float_mc = round(raw_f21 / 1e8, 2) if raw_f21 > 0 else None
-
             bars.append(
                 DailyBar(
                     trade_date=trade_date,
@@ -219,7 +216,6 @@ def fetch_eastmoney_oversold_snapshot(
                     pre_close=pre_close,
                     pct_chg=pct,
                     is_trading=True,
-                    float_market_cap=float_mc,
                 )
             )
 
@@ -280,9 +276,6 @@ def fetch_sina_oversold_snapshot(
             if not is_main_board(code, exchange):
                 continue
 
-            raw_nmc = _to_float(item.get("nmc"))
-            float_mc = round(raw_nmc / 10000.0, 2) if raw_nmc > 0 else None
-
             bars.append(
                 DailyBar(
                     trade_date=trade_date,
@@ -296,7 +289,6 @@ def fetch_sina_oversold_snapshot(
                     pre_close=pre_close,
                     pct_chg=pct,
                     is_trading=True,
-                    float_market_cap=float_mc,
                 )
             )
 

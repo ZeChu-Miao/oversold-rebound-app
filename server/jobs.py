@@ -65,13 +65,13 @@ def run_fast_daily_snapshot_and_push(
     send_push: bool = True,
     force_push: bool = False,
     ignore_date_mismatch: bool = False,
+    push_slot: str = "close",
 ) -> Dict[str, object]:
     """
-    Fast 15:15 job (~1-3 seconds):
-    1. Verify today is an actual A-share trading day (skips weekends & holidays).
-    2. Fetch and store closing snapshot down to `effective_storage_floor` (default 5%)
-       so the review webpage can interactively test different thresholds.
-    3. Slice strictly at `config.drop_threshold_pct` (default 7%) and push to personal WeChat.
+    Fast snapshot & push job (~1-3 seconds):
+    - push_slot="intraday" (14:30): live pre-close snapshot push ("尾盘实时")
+    - push_slot="close" (15:05): final post-close snapshot push ("收盘")
+    Each slot is deduplicated independently per trading date so 14:30 and 15:05 both send cleanly.
     """
     with _job_lock:
         storage_floor = config.effective_storage_floor
@@ -114,22 +114,36 @@ def run_fast_daily_snapshot_and_push(
 
         # Daily WeChat push always uses the fixed default push_threshold (7%).
         push_records = filter_day_for_threshold(merged, actual_date, push_threshold)
+        session_label = "尾盘实时" if push_slot == "intraday" else "收盘"
+        slot_date_key = f"lastPushedDate_{push_slot}"
+        slot_at_key = f"lastPushedAt_{push_slot}"
 
         pushed_channels: List[str] = []
         if send_push:
             push_state = _load_push_state(config.data_dir)
-            if force_push or push_state.get("lastPushedDate") != actual_date:
-                pushed_channels = send_wechat_notifications(config, actual_date, push_records)
+            if force_push or push_state.get(slot_date_key) != actual_date:
+                pushed_channels = send_wechat_notifications(
+                    config,
+                    actual_date,
+                    push_records,
+                    session_label=session_label,
+                )
                 if pushed_channels:
-                    push_state["lastPushedDate"] = actual_date
-                    push_state["lastPushedAt"] = now_cst.isoformat()
+                    push_state[slot_date_key] = actual_date
+                    push_state[slot_at_key] = now_cst.isoformat()
                     _save_push_state(config.data_dir, push_state)
             else:
-                logger.info("Already pushed WeChat notification for %s; skipping duplicate.", actual_date)
+                logger.info(
+                    "Already pushed WeChat notification [%s] for %s; skipping duplicate.",
+                    push_slot,
+                    actual_date,
+                )
 
         return {
             "status": "ok",
             "tradeDate": actual_date,
+            "pushSlot": push_slot,
+            "sessionLabel": session_label,
             "pushThresholdPct": push_threshold,
             "storageFloorPct": storage_floor,
             "stockCount": len(push_records),

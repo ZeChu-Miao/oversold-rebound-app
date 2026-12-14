@@ -26,6 +26,8 @@ class ServerConfig:
     wecom_callback_token: str
     wecom_encoding_aes_key: str
     # Schedule settings (Asia/Shanghai)
+    intraday_push_hour: int
+    intraday_push_minute: int
     daily_push_hour: int
     daily_push_minute: int
     daily_verify_hour: int
@@ -64,8 +66,10 @@ class ServerConfig:
             wecom_to_user=os.environ.get("WECOM_TO_USER", "@all").strip() or "@all",
             wecom_callback_token=os.environ.get("WECOM_CALLBACK_TOKEN", "").strip(),
             wecom_encoding_aes_key=os.environ.get("WECOM_ENCODING_AES_KEY", "").strip(),
+            intraday_push_hour=int(os.environ.get("INTRADAY_PUSH_HOUR", "14")),
+            intraday_push_minute=int(os.environ.get("INTRADAY_PUSH_MINUTE", "30")),
             daily_push_hour=int(os.environ.get("DAILY_PUSH_HOUR", "15")),
-            daily_push_minute=int(os.environ.get("DAILY_PUSH_MINUTE", "15")),
+            daily_push_minute=int(os.environ.get("DAILY_PUSH_MINUTE", "5")),
             daily_verify_hour=int(os.environ.get("DAILY_VERIFY_HOUR", "18")),
             daily_verify_minute=int(os.environ.get("DAILY_VERIFY_MINUTE", "30")),
             baostock_workers=int(os.environ.get("BAOSTOCK_WORKERS", "8")),

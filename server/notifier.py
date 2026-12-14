@@ -46,6 +46,7 @@ def render_wecom_text_chunks(
     stocks: Sequence[Mapping[str, object]],
     review_page_url: str = "",
     drop_threshold_pct: float = DEFAULT_DROP_THRESHOLD_PCT,
+    session_label: str = "",
     max_bytes: int = 1850,
 ) -> List[str]:
     """
@@ -59,8 +60,9 @@ def render_wecom_text_chunks(
     one_line_cnt = sum(1 for s in stocks if bool(s.get("isOneLineLimitDown", False)))
     shown_stocks, omitted_count = _select_push_stocks(stocks)
 
+    label_suffix = f" {session_label}" if session_label else ""
     header = (
-        f"【超跌主板 {trade_date}】\n"
+        f"【超跌主板 {trade_date}{label_suffix}】\n"
         f"主板跌幅>{thr}% 共 {total} 只（连跌 {streak_cnt} · 一字跌停 {one_line_cnt}）"
     )
     footer_lines: List[str] = []
@@ -71,7 +73,8 @@ def render_wecom_text_chunks(
     footer = "\n".join(footer_lines)
 
     if total == 0:
-        body = f"{header}\n\n今日收盘无跌幅大于 {thr}% 的 A 股主板个股"
+        empty_prefix = "当前盘中" if session_label == "尾盘实时" else "今日收盘"
+        body = f"{header}\n\n{empty_prefix}无跌幅大于 {thr}% 的 A 股主板个股"
         return [f"{body}\n\n{footer}".strip()] if footer else [body]
 
     stock_lines: List[str] = []
@@ -112,10 +115,10 @@ def render_wecom_text_chunks(
     total_parts = len(raw_chunks)
     messages: List[str] = []
     for idx, lines in enumerate(raw_chunks, start=1):
-        prefix = header if idx == 1 else f"【超跌主板 {trade_date} ({idx}/{total_parts})】"
+        prefix = header if idx == 1 else f"【超跌主板 {trade_date}{label_suffix} ({idx}/{total_parts})】"
         if total_parts > 1 and idx == 1:
             prefix = (
-                f"【超跌主板 {trade_date} (1/{total_parts})】\n"
+                f"【超跌主板 {trade_date}{label_suffix} (1/{total_parts})】\n"
                 f"主板跌幅>{thr}% 共 {total} 只（连跌 {streak_cnt} · 一字跌停 {one_line_cnt}）"
             )
         parts = [prefix, "", "\n".join(lines)]
@@ -177,6 +180,7 @@ def send_wechat_notifications(
     config: ServerConfig,
     trade_date: str,
     stocks: Sequence[Mapping[str, object]],
+    session_label: str = "",
 ) -> List[str]:
     """Send formatted screening report via WeCom self-built app."""
     if not (config.wecom_corp_id and config.wecom_agent_id and config.wecom_secret):
@@ -188,6 +192,7 @@ def send_wechat_notifications(
         stocks,
         review_page_url=config.review_page_url,
         drop_threshold_pct=config.drop_threshold_pct,
+        session_label=session_label,
     )
     send_wecom_app(
         corp_id=config.wecom_corp_id,

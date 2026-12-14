@@ -23,9 +23,15 @@ def main() -> None:
 
     sub.add_parser("backfill", help="Backfill rolling 1-year Main Board history (~2-3 min in China)")
 
-    p_push = sub.add_parser("push-today", help="Fetch today's closing snapshot and push to personal WeChat")
+    p_push = sub.add_parser("push-today", help="Fetch today's snapshot and push to personal WeChat")
     p_push.add_argument("--no-push", action="store_true", help="Only update local data without sending push")
     p_push.add_argument("--force", action="store_true", help="Force resend push even if already sent today")
+    p_push.add_argument(
+        "--slot",
+        choices=["intraday", "close"],
+        default="close",
+        help="Push slot label & dedupe bucket (intraday=14:30 尾盘实时, close=15:05 收盘)",
+    )
     p_push.add_argument(
         "--ignore-date-mismatch",
         action="store_true",
@@ -46,6 +52,7 @@ def main() -> None:
             send_push=not args.no_push,
             force_push=args.force,
             ignore_date_mismatch=args.ignore_date_mismatch,
+            push_slot=args.slot,
         )
     elif args.command == "verify-today":
         result = run_authoritative_daily_verify(cfg)

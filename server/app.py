@@ -43,6 +43,25 @@ def create_app(config: Optional[ServerConfig] = None) -> FastAPI:
     async def lifespan(_app: FastAPI):
         cfg.data_dir.mkdir(parents=True, exist_ok=True)
         if cfg.enable_scheduler:
+            if cfg.intraday_push_hour >= 0:
+                scheduler.add_job(
+                    func=run_fast_daily_snapshot_and_push,
+                    trigger=CronTrigger(
+                        day_of_week="mon-fri",
+                        hour=cfg.intraday_push_hour,
+                        minute=cfg.intraday_push_minute,
+                        timezone="Asia/Shanghai",
+                    ),
+                    kwargs={
+                        "config": cfg,
+                        "send_push": True,
+                        "force_push": False,
+                        "push_slot": "intraday",
+                    },
+                    id="daily_intraday_push",
+                    replace_existing=True,
+                    misfire_grace_time=1800,
+                )
             scheduler.add_job(
                 func=run_fast_daily_snapshot_and_push,
                 trigger=CronTrigger(
@@ -51,8 +70,13 @@ def create_app(config: Optional[ServerConfig] = None) -> FastAPI:
                     minute=cfg.daily_push_minute,
                     timezone="Asia/Shanghai",
                 ),
-                kwargs={"config": cfg, "send_push": True, "force_push": False},
-                id="daily_fast_push",
+                kwargs={
+                    "config": cfg,
+                    "send_push": True,
+                    "force_push": False,
+                    "push_slot": "close",
+                },
+                id="daily_close_push",
                 replace_existing=True,
                 misfire_grace_time=1800,
             )
@@ -64,14 +88,21 @@ def create_app(config: Optional[ServerConfig] = None) -> FastAPI:
                     minute=cfg.daily_verify_minute,
                     timezone="Asia/Shanghai",
                 ),
-                kwargs={"config": cfg, "send_push": False, "force_push": False},
+                kwargs={
+                    "config": cfg,
+                    "send_push": False,
+                    "force_push": False,
+                    "push_slot": "recheck",
+                },
                 id="daily_evening_recheck",
                 replace_existing=True,
                 misfire_grace_time=3600,
             )
             scheduler.start()
             logger.info(
-                "Scheduler started (Asia/Shanghai): daily push %02d:%02d (>%g%%), verify %02d:%02d",
+                "Scheduler started (Asia/Shanghai): intraday %02d:%02d, close %02d:%02d (>%g%%), verify %02d:%02d",
+                cfg.intraday_push_hour,
+                cfg.intraday_push_minute,
                 cfg.daily_push_hour,
                 cfg.daily_push_minute,
                 cfg.drop_threshold_pct,

@@ -32,8 +32,10 @@ def make_test_config(data_dir: Path, **overrides: object) -> ServerConfig:
         wecom_to_user="@all",
         wecom_callback_token="",
         wecom_encoding_aes_key="",
+        intraday_push_hour=14,
+        intraday_push_minute=30,
         daily_push_hour=15,
-        daily_push_minute=15,
+        daily_push_minute=5,
         daily_verify_hour=18,
         daily_verify_minute=30,
         baostock_workers=2,
@@ -121,34 +123,52 @@ class FastDailySnapshotJobTests(unittest.TestCase):
                 patch("server.jobs.fetch_today_oversold_snapshot", return_value=("2026-12-11", today_bars)),
                 patch("server.notifier.send_wecom_app", return_value=[{"errcode": 0}]) as mock_push,
             ):
+                # 14:30 intraday slot sends with "尾盘实时"
+                res_intraday = run_fast_daily_snapshot_and_push(
+                    cfg,
+                    send_push=True,
+                    force_push=False,
+                    ignore_date_mismatch=True,
+                    push_slot="intraday",
+                )
+                self.assertEqual(res_intraday["status"], "ok")
+                self.assertEqual(res_intraday["sessionLabel"], "尾盘实时")
+                self.assertEqual(res_intraday["pushedChannels"], ["wecom_app"])
+                self.assertEqual(mock_push.call_count, 1)
+                self.assertIn("尾盘实时", "\n".join(mock_push.call_args.kwargs["messages"]))
+
+                # 15:05 close slot ALSO sends on the same day with "收盘" (not blocked by 14:30!)
                 res1 = run_fast_daily_snapshot_and_push(
                     cfg,
                     send_push=True,
                     force_push=False,
                     ignore_date_mismatch=True,
+                    push_slot="close",
                 )
                 self.assertEqual(res1["status"], "ok")
                 self.assertEqual(res1["stockCount"], 2)  # pushed > 7% count
                 self.assertEqual(res1["storedCount"], 3)  # stored > 5% count
                 self.assertEqual(res1["pushedChannels"], ["wecom_app"])
-                self.assertEqual(mock_push.call_count, 1)
+                self.assertEqual(mock_push.call_count, 2)
 
                 sent_messages = mock_push.call_args.kwargs["messages"]
                 joined = "\n".join(sent_messages)
+                self.assertIn("收盘", joined)
                 self.assertIn("[连续3天]", joined)
                 self.assertIn("[一字跌停]", joined)
                 self.assertNotIn("招商银行", joined)
                 self.assertNotIn("*ST瑞茂", joined)
 
-                # Second run on same day must NOT duplicate push
+                # Second run of same close slot on same day must NOT duplicate push
                 res2 = run_fast_daily_snapshot_and_push(
                     cfg,
                     send_push=True,
                     force_push=False,
                     ignore_date_mismatch=True,
+                    push_slot="close",
                 )
                 self.assertEqual(res2["pushedChannels"], [])
-                self.assertEqual(mock_push.call_count, 1)
+                self.assertEqual(mock_push.call_count, 2)
 
     def test_skips_non_trading_day_without_push(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:

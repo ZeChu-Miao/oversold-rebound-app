@@ -125,7 +125,10 @@ class RiskNoticesTests(unittest.TestCase):
             stocks = [{"code": "000656", "name": "金科股份"}, {"code": "002786", "name": "银宝山新"}]
             with (
                 patch("pipeline.src.risk_notices._fetch_notice_list_batch", return_value=fake_list) as m_list,
-                patch("pipeline.src.risk_notices._fetch_notice_body", return_value=fake_body) as m_body,
+                patch(
+                    "pipeline.src.risk_notices._fetch_stock_candidate_bodies",
+                    return_value=({"AN3": fake_body}, False),
+                ) as m_body,
             ):
                 out1 = attach_risk_notices_to_stocks(stocks, "2026-12-14", data_dir)
                 self.assertEqual(len(out1[0]["riskNotices"]), 1)  # 5th & 4th collapsed to latest 1

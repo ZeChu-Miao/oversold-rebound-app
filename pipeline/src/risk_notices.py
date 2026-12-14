@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import html
 import json
 import logging
 import re
@@ -21,6 +22,8 @@ CST = timezone(timedelta(hours=8))
 
 EASTMONEY_NOTICE_LIST_URL = "https://np-anotice-stock.eastmoney.com/api/security/ann"
 EASTMONEY_NOTICE_BODY_URL = "https://np-cnotice-stock.eastmoney.com/api/content/ann"
+SINA_BULLETIN_LIST_URL = "https://vip.stock.finance.sina.com.cn/corp/go.php/vCB_AllBulletin/stockid/{code}.phtml"
+SINA_BULLETIN_HOST = "https://vip.stock.finance.sina.com.cn"
 EASTMONEY_HEADERS = {
     "User-Agent": (
         "Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
@@ -29,6 +32,19 @@ EASTMONEY_HEADERS = {
     "Referer": "https://data.eastmoney.com/",
     "Connection": "close",
 }
+SINA_HEADERS = {
+    "User-Agent": (
+        "Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
+        "AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36"
+    ),
+    "Referer": "https://finance.sina.com.cn/",
+    "Connection": "close",
+}
+SINA_BULLETIN_ENTRY_RE = re.compile(
+    r"(\d{4}-\d{2}-\d{2})&nbsp;<a[^>]+href=['\"](/corp/view/vCB_AllBulletinDetail\.php\?[^'\"]+)['\"][^>]*>([^<]+)</a>",
+    re.I,
+)
+SINA_CONTENT_DIV_RE = re.compile(r'<div[^>]+id=["\']content["\'][^>]*>(.*?)</div>', re.S | re.I)
 
 _cache_lock = threading.Lock()
 _mem_cache: Dict[str, object] = {"mtime": -1.0, "bodyCache": {}, "dayCache": {}}
@@ -425,13 +441,139 @@ def _fetch_notice_list_batch(
     return results
 
 
-def _fetch_notice_body(art_code: str, timeout: float = 8.0) -> str:
+def _fetch_notice_body_eastmoney(art_code: str, timeout: float = 8.0) -> str:
     payload = _get_json_with_retry(
         EASTMONEY_NOTICE_BODY_URL,
         params={"art_code": art_code, "client_source": "web", "page_index": "1"},
         timeout=timeout,
+        retries=2,
     )
     return str(((payload.get("data") or {}).get("notice_content") or ""))
+
+
+def _fetch_sina_bulletin_index(code: str, timeout: float = 8.0) -> List[Tuple[str, str, str]]:
+    """Return [(date_iso, detail_href, title), ...] from Sina Finance stock bulletin list."""
+    url = SINA_BULLETIN_LIST_URL.format(code=code)
+    last_exc: Optional[Exception] = None
+    for attempt in range(1, 3):
+        try:
+            resp = requests.get(url, headers=SINA_HEADERS, timeout=timeout)
+            resp.raise_for_status()
+            resp.encoding = "gbk"
+            return [
+                (dt, href, html.unescape(title).strip())
+                for dt, href, title in SINA_BULLETIN_ENTRY_RE.findall(resp.text)
+            ]
+        except Exception as exc:
+            last_exc = exc
+            if attempt < 2:
+                time.sleep(0.3)
+    assert last_exc is not None
+    raise last_exc
+
+
+def _fetch_sina_bulletin_body(detail_href: str, timeout: float = 8.0) -> str:
+    url = detail_href if detail_href.startswith("http") else f"{SINA_BULLETIN_HOST}{detail_href}"
+    last_exc: Optional[Exception] = None
+    for attempt in range(1, 3):
+        try:
+            resp = requests.get(url, headers=SINA_HEADERS, timeout=timeout)
+            resp.raise_for_status()
+            resp.encoding = "gbk"
+            m = SINA_CONTENT_DIV_RE.search(resp.text)
+            raw = m.group(1) if m else ""
+            if not raw:
+                return ""
+            cleaned = re.sub(r"<br\s*/?>", "\n", raw, flags=re.I)
+            cleaned = re.sub(r"</p\s*>", "\n", cleaned, flags=re.I)
+            cleaned = re.sub(r"<[^>]+>", "", cleaned)
+            return html.unescape(cleaned)
+        except Exception as exc:
+            last_exc = exc
+            if attempt < 2:
+                time.sleep(0.3)
+    assert last_exc is not None
+    raise last_exc
+
+
+def _match_sina_href(
+    entries: Sequence[Tuple[str, str, str]],
+    target_date: str,
+    target_title: str,
+) -> Optional[str]:
+    norm_target = re.sub(r"[^\u4e00-\u9fff0-9A-Za-z]", "", target_title)
+    target_dt = date.fromisoformat(target_date)
+    best_href: Optional[str] = None
+    best_score = -1
+    for dt_str, href, title in entries:
+        try:
+            diff_days = abs((date.fromisoformat(dt_str) - target_dt).days)
+        except ValueError:
+            continue
+        if diff_days > 2:
+            continue
+        if not is_abnormal_or_risk_notice(title):
+            continue
+        norm_title = re.sub(r"[^\u4e00-\u9fff0-9A-Za-z]", "", title)
+        score = 0
+        if diff_days == 0:
+            score += 4
+        elif diff_days == 1:
+            score += 2
+        if ("风险提示" in norm_target and "风险提示" in norm_title) or (
+            "异常波动" in norm_target and "异常波动" in norm_title
+        ):
+            score += 3
+        if score > best_score:
+            best_score = score
+            best_href = href
+    return best_href
+
+
+def _fetch_stock_candidate_bodies(
+    code: str,
+    candidates: Sequence[Dict[str, object]],
+    timeout: float = 8.0,
+) -> Tuple[Dict[str, str], bool]:
+    """
+    Fetch full text for a stock's uncached abnormal/risk notices:
+    - Primary: Sina Finance (fast and never throttled on Tencent Cloud IPs)
+    - Fallback: Eastmoney detail API (when older historical notice is beyond Sina page 1)
+    Returns ({art_code: body_text}, had_failure).
+    """
+    bodies: Dict[str, str] = {}
+    had_failure = False
+    sina_entries: List[Tuple[str, str, str]] = []
+    try:
+        sina_entries = _fetch_sina_bulletin_index(code, timeout=timeout)
+    except Exception as exc:
+        logger.warning("Sina bulletin index failed for %s: %s", code, exc)
+
+    for cand in candidates:
+        art = str(cand["artCode"])
+        cand_date = str(cand["date"])
+        cand_title = str(cand["title"])
+        text = ""
+        href = _match_sina_href(sina_entries, cand_date, cand_title) if sina_entries else None
+        if href:
+            try:
+                text = _fetch_sina_bulletin_body(href, timeout=timeout)
+            except Exception as exc:
+                logger.warning("Sina bulletin body failed for %s (%s): %s", code, art, exc)
+        if not text:
+            try:
+                text = _fetch_notice_body_eastmoney(art, timeout=timeout)
+            except Exception as exc:
+                had_failure = True
+                logger.warning("Fallback Eastmoney body failed for %s (%s): %s", code, art, exc)
+                continue
+        bodies[art] = text
+    return bodies, had_failure
+
+
+def _fetch_notice_body(art_code: str, timeout: float = 8.0) -> str:
+    """Backward-compatible single-art body fetch helper (used by unit tests)."""
+    return _fetch_notice_body_eastmoney(art_code, timeout=timeout)
 
 
 def _dedupe_stock_risks(items: List[Dict[str, object]]) -> List[Dict[str, object]]:
@@ -550,29 +692,34 @@ def fetch_risk_notices_for_date(
                     }
                 )
 
-    # Identify uncached art_codes to fetch concurrently
-    to_fetch: List[str] = []
+    # Identify uncached art_codes grouped by stock code (1 Sina index call per stock)
+    to_fetch_by_code: Dict[str, List[Dict[str, object]]] = {}
     with _cache_lock:
         body_cache, _ = _load_cache_unlocked(data_dir)
-        for cand_list in body_candidates.values():
-            for cand in cand_list:
-                art = str(cand["artCode"])
-                if art not in body_cache and art not in to_fetch:
-                    to_fetch.append(art)
+        for code, cand_list in body_candidates.items():
+            uncached = [c for c in cand_list if str(c["artCode"]) not in body_cache]
+            if uncached:
+                to_fetch_by_code[code] = uncached
 
     fetched_excerpts: Dict[str, List[str]] = {}
     had_body_failure = False
-    if to_fetch:
-        with ThreadPoolExecutor(max_workers=min(3, len(to_fetch))) as pool:
-            fut_map = {pool.submit(_fetch_notice_body, art, timeout): art for art in to_fetch}
+    if to_fetch_by_code:
+        with ThreadPoolExecutor(max_workers=min(5, len(to_fetch_by_code))) as pool:
+            fut_map = {
+                pool.submit(_fetch_stock_candidate_bodies, code, cands, timeout): code
+                for code, cands in to_fetch_by_code.items()
+            }
             for fut in as_completed(fut_map):
-                art = fut_map[fut]
+                code = fut_map[fut]
                 try:
-                    raw_body = fut.result()
-                    fetched_excerpts[art] = extract_body_clarification_excerpts(raw_body)
+                    bodies_map, failed = fut.result()
+                    if failed:
+                        had_body_failure = True
+                    for art, raw_body in bodies_map.items():
+                        fetched_excerpts[art] = extract_body_clarification_excerpts(raw_body)
                 except Exception as exc:
                     had_body_failure = True
-                    logger.warning("Failed to fetch notice body %s: %s", art, exc)
+                    logger.warning("Failed to fetch candidate bodies for %s: %s", code, exc)
 
     with _cache_lock:
         body_cache, day_cache = _load_cache_unlocked(data_dir)

@@ -18,6 +18,10 @@ from pipeline.src.financials import (
     financials_path,
     load_financials_store,
 )
+from pipeline.src.risk_notices import (
+    attach_risk_notices_to_stocks,
+    invalidate_risk_cache_for_date,
+)
 from pipeline.src.storage import (
     count_days_for_threshold,
     filter_day_for_threshold,
@@ -244,12 +248,14 @@ def create_app(config: Optional[ServerConfig] = None) -> FastAPI:
             active_threshold,
         )
         stocks = attach_financials_to_stocks(stocks, get_quarters_map(), trade_date)
+        stocks = attach_risk_notices_to_stocks(stocks, trade_date=trade_date, data_dir=cfg.data_dir)
         return {
             "date": trade_date,
             "thresholdPct": active_threshold,
             "total": len(stocks),
             "consecutiveCount": sum(1 for s in stocks if int(s.get("consecutiveDropDays", 1)) >= 2),
             "oneLineCount": sum(1 for s in stocks if bool(s.get("isOneLineLimitDown", False))),
+            "riskCount": sum(1 for s in stocks if s.get("riskNotices")),
             "stocks": stocks,
         }
 
@@ -259,12 +265,16 @@ def create_app(config: Optional[ServerConfig] = None) -> FastAPI:
         force_push: bool = Query(default=False),
         ignore_date_mismatch: bool = Query(default=False),
     ) -> Dict[str, object]:
-        return run_fast_daily_snapshot_and_push(
+        result = run_fast_daily_snapshot_and_push(
             config=cfg,
             send_push=push,
             force_push=force_push,
             ignore_date_mismatch=ignore_date_mismatch,
         )
+        trade_date = str(result.get("tradeDate") or "")
+        if trade_date:
+            invalidate_risk_cache_for_date(cfg.data_dir, trade_date)
+        return result
 
     if cfg.data_dir.exists():
         app.mount("/data", StaticFiles(directory=str(cfg.data_dir)), name="data")

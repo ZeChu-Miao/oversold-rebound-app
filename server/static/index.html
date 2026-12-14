@@ -135,6 +135,68 @@
     .pct { font-size: 17px; font-weight: 700; color: var(--drop); }
     .ths-hint { font-size: 11px; color: var(--muted); margin-top: 3px; }
 
+    /* Compact risk / clarification alert strip (only rendered when notices exist) */
+    .risk-bar {
+      display: flex; justify-content: space-between; align-items: center; gap: 8px;
+      padding: 6px 14px;
+      border-top: 1px solid #f1f5f9;
+      cursor: pointer; user-select: none;
+    }
+    .risk-bar-high { background: #fff5f5; }
+    .risk-bar-clarify { background: #fffbeb; }
+    .risk-summary {
+      display: flex; align-items: center; gap: 6px;
+      min-width: 0; flex: 1; font-size: 11.5px;
+    }
+    .risk-pill {
+      font-size: 10.5px; font-weight: 700; padding: 1px 6px; border-radius: 4px;
+      white-space: nowrap; flex-shrink: 0;
+    }
+    .risk-pill-high { background: #fee2e2; color: #b91c1c; }
+    .risk-pill-clarify { background: #fef3c7; color: #b45309; }
+    .risk-preview {
+      color: #475569; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+      min-width: 0;
+    }
+    .risk-toggle {
+      font-size: 11px; color: var(--muted); flex-shrink: 0; font-weight: 500; white-space: nowrap;
+    }
+    .risk-drawer {
+      display: none;
+      padding: 8px 14px 10px;
+      background: #fffafa;
+      border-top: 1px dashed #fecaca;
+    }
+    .risk-drawer.risk-drawer-clarify {
+      background: #fffdf5;
+      border-top-color: #fde68a;
+    }
+    .risk-drawer.open { display: block; }
+    .risk-item + .risk-item {
+      margin-top: 8px; padding-top: 8px; border-top: 1px solid #f1f5f9;
+    }
+    .risk-item-head {
+      display: flex; justify-content: space-between; align-items: center; gap: 8px;
+      margin-bottom: 4px;
+    }
+    .risk-item-meta { display: flex; align-items: center; gap: 6px; font-size: 11px; color: var(--muted); }
+    .risk-link {
+      font-size: 11px; color: var(--banner-fg); text-decoration: none; font-weight: 500; white-space: nowrap;
+    }
+    .risk-excerpt {
+      font-size: 12px; color: #1e293b; line-height: 1.5;
+      background: rgba(255, 255, 255, 0.85);
+      border-left: 2px solid #f59e0b;
+      padding: 4px 8px; border-radius: 0 4px 4px 0;
+      margin-bottom: 3px;
+    }
+    .risk-title {
+      font-size: 11.5px; color: #334155; line-height: 1.45;
+    }
+    .risk-title-muted {
+      font-size: 10.5px; color: var(--muted); line-height: 1.4;
+    }
+
     /* Compact single-line 4-quarter trend footer */
     .fin-bar {
       display: flex; justify-content: space-between; align-items: center; gap: 8px;
@@ -242,6 +304,7 @@
         <button class="chip" data-filter="STREAK" onclick="setFilter('STREAK')">连续大跌</button>
         <button class="chip" data-filter="LIMIT" onclick="setFilter('LIMIT')">一字跌停</button>
         <button class="chip" data-filter="NO_LIMIT" onclick="setFilter('NO_LIMIT')">排除一字跌停</button>
+        <button class="chip" data-filter="NO_RISK" onclick="setFilter('NO_RISK')">排除风险/澄清</button>
       </div>
       <input id="searchInput" class="search-box" type="search" placeholder="搜索当日股票代码或名称" oninput="renderList()" />
     </div>
@@ -265,6 +328,7 @@
     let minThresholdPct = 5;
     let activeThresholdPct = 7;
     let expandedCodes = new Set();
+    let expandedRiskCodes = new Set();
 
     const WEEKDAYS = ["周日", "周一", "周二", "周三", "周四", "周五", "周六"];
 
@@ -283,6 +347,84 @@
       el.textContent = msg;
       el.style.display = "block";
       setTimeout(() => { el.style.display = "none"; }, 2600);
+    }
+
+    function escapeHtml(str) {
+      return String(str || "")
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;");
+    }
+
+    function cleanNoticeTitle(title, stockName) {
+      let t = String(title || "").trim();
+      if (stockName && t.startsWith(stockName + ":")) {
+        t = t.slice(stockName.length + 1).trim();
+      } else if (stockName && t.startsWith(stockName + "：")) {
+        t = t.slice(stockName.length + 1).trim();
+      }
+      return t;
+    }
+
+    function toggleRiskDrawer(code) {
+      if (expandedRiskCodes.has(code)) {
+        expandedRiskCodes.delete(code);
+      } else {
+        expandedRiskCodes.add(code);
+      }
+      renderList();
+    }
+
+    function renderRiskSection(s) {
+      const notices = s.riskNotices || [];
+      if (!notices.length) return "";
+      const hasHigh = notices.some(n => n.level === "high");
+      const first = notices[0];
+      const cats = [...new Set(notices.map(n => n.category))];
+      const badgeLabel = hasHigh ? `⚠️ ${cats.join(" · ")}` : `⚡ ${cats.join(" · ")}`;
+      const shortDate = (first.date || "").slice(5);
+      const previewRaw = first.excerpt
+        ? first.excerpt
+        : cleanNoticeTitle(first.title, s.name);
+      const isOpen = expandedRiskCodes.has(s.code);
+
+      const itemsHtml = notices.map(n => {
+        const isHigh = n.level === "high";
+        const pillCls = isHigh ? "risk-pill-high" : "risk-pill-clarify";
+        const linkHtml = n.url
+          ? `<a class="risk-link" href="${escapeHtml(n.url)}" target="_blank" rel="noopener">原文 &rsaquo;</a>`
+          : "";
+        const titleText = escapeHtml(cleanNoticeTitle(n.title, s.name));
+        const bodyHtml = n.excerpt
+          ? `<div class="risk-excerpt">${escapeHtml(n.excerpt)}</div><div class="risk-title-muted">${titleText}</div>`
+          : `<div class="risk-title">${titleText}</div>`;
+        return `
+          <div class="risk-item">
+            <div class="risk-item-head">
+              <div class="risk-item-meta">
+                <span class="risk-pill ${pillCls}">${escapeHtml(n.category)}</span>
+                <span>${escapeHtml(n.date)}</span>
+              </div>
+              ${linkHtml}
+            </div>
+            ${bodyHtml}
+          </div>
+        `;
+      }).join("");
+
+      return `
+        <div class="risk-bar ${hasHigh ? "risk-bar-high" : "risk-bar-clarify"}" onclick="toggleRiskDrawer('${s.code}')">
+          <div class="risk-summary">
+            <span class="risk-pill ${hasHigh ? "risk-pill-high" : "risk-pill-clarify"}">${escapeHtml(badgeLabel)}</span>
+            <span class="risk-preview">${escapeHtml(shortDate ? shortDate + " " + previewRaw : previewRaw)}</span>
+          </div>
+          <span class="risk-toggle">${isOpen ? "收起 ▴" : "详情 ▾"}</span>
+        </div>
+        <div class="risk-drawer ${hasHigh ? "" : "risk-drawer-clarify"} ${isOpen ? "open" : ""}">
+          ${itemsHtml}
+        </div>
+      `;
     }
 
     function formatYoy(yoy) {
@@ -373,6 +515,7 @@
     async function loadDay(dateStr) {
       selectedDate = dateStr;
       expandedCodes.clear();
+      expandedRiskCodes.clear();
       document.getElementById("dateSelect").value = dateStr;
 
       const idx = tradingDates.indexOf(dateStr);
@@ -392,8 +535,9 @@
       }
       const data = await res.json();
       currentStocks = data.stocks || [];
+      const riskSummary = data.riskCount ? ` · 雷/澄清 ${data.riskCount}` : "";
       document.getElementById("summaryText").textContent =
-        `共 ${data.total} 只 · 连跌 ${data.consecutiveCount} · 一字 ${data.oneLineCount}`;
+        `共 ${data.total} 只 · 连跌 ${data.consecutiveCount} · 一字 ${data.oneLineCount}${riskSummary}`;
       renderList();
     }
 
@@ -539,6 +683,7 @@
         if (currentFilter === "STREAK" && s.consecutiveDropDays < 2) return false;
         if (currentFilter === "LIMIT" && !s.isOneLineLimitDown) return false;
         if (currentFilter === "NO_LIMIT" && s.isOneLineLimitDown) return false;
+        if (currentFilter === "NO_RISK" && (s.riskNotices || []).length > 0) return false;
         if (!matchesFinFilter(s)) return false;
         if (q && !s.code.includes(q) && !s.name.toLowerCase().includes(q)) return false;
         return true;
@@ -582,6 +727,7 @@
                 <div class="ths-hint">收 ${Number(s.close).toFixed(2)} · 同花顺 &rsaquo;</div>
               </div>
             </a>
+            ${renderRiskSection(s)}
             ${renderFinSection(s)}
           </div>
         `;

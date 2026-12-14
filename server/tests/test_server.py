@@ -298,16 +298,41 @@ class FastApiEndpointTests(unittest.TestCase):
             self.assertEqual(manifest5["dayCounts"]["2026-12-11"], 2)
             self.assertEqual(manifest5["dayCounts"]["2026-12-10"], 1)
 
-            day7 = client.get("/api/days/2026-12-11?token=secret123").json()
-            self.assertEqual(day7["total"], 1)
-            self.assertEqual(day7["stocks"][0]["code"], "000002")
-            self.assertEqual(day7["stocks"][0]["consecutiveDropDays"], 1)
+            with patch(
+                "server.app.attach_risk_notices_to_stocks",
+                side_effect=lambda stocks, trade_date, data_dir: [
+                    {
+                        **s,
+                        "riskNotices": [
+                            {
+                                "category": "退市风险",
+                                "level": "high",
+                                "date": trade_date,
+                                "title": "风险提示",
+                                "excerpt": "",
+                                "url": "",
+                                "artCode": "AN_TEST",
+                            }
+                        ]
+                        if s["code"] == "000002"
+                        else [],
+                    }
+                    for s in stocks
+                ],
+            ):
+                day7 = client.get("/api/days/2026-12-11?token=secret123").json()
+                self.assertEqual(day7["total"], 1)
+                self.assertEqual(day7["riskCount"], 1)
+                self.assertEqual(day7["stocks"][0]["code"], "000002")
+                self.assertEqual(day7["stocks"][0]["consecutiveDropDays"], 1)
+                self.assertEqual(day7["stocks"][0]["riskNotices"][0]["category"], "退市风险")
 
-            day5 = client.get("/api/days/2026-12-11?threshold=5&token=secret123").json()
-            self.assertEqual(day5["total"], 2)
-            self.assertEqual(day5["stocks"][0]["code"], "000002")
-            self.assertEqual(day5["stocks"][0]["consecutiveDropDays"], 2)
-            self.assertEqual(day5["consecutiveCount"], 1)
+                day5 = client.get("/api/days/2026-12-11?threshold=5&token=secret123").json()
+                self.assertEqual(day5["total"], 2)
+                self.assertEqual(day5["riskCount"], 1)
+                self.assertEqual(day5["stocks"][0]["code"], "000002")
+                self.assertEqual(day5["stocks"][0]["consecutiveDropDays"], 2)
+                self.assertEqual(day5["consecutiveCount"], 1)
 
             # Server push threshold stays untouched at 7.0%
             self.assertEqual(client.get("/health").json()["pushThresholdPct"], 7.0)

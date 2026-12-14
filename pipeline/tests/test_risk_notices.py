@@ -1,0 +1,141 @@
+from __future__ import annotations
+
+import tempfile
+import unittest
+from pathlib import Path
+from unittest.mock import patch
+
+from pipeline.src.risk_notices import (
+    attach_risk_notices_to_stocks,
+    classify_title_risk,
+    extract_body_clarification_excerpts,
+)
+
+
+class RiskNoticesTests(unittest.TestCase):
+    def test_title_risk_classification_and_false_positive_exclusions(self) -> None:
+        self.assertEqual(
+            classify_title_risk("金科股份:关于公司股票存在可能因股价低于面值被终止上市的第五次风险提示公告", ["终止上市风险提示"]),
+            ("退市风险", "high"),
+        )
+        self.assertEqual(
+            classify_title_risk("天普股份:关于实控人收到中国证监会立案告知书的公告", ["违法违规"]),
+            ("立案违规", "high"),
+        )
+        self.assertEqual(
+            classify_title_risk("金科股份:关于公司董事长兼总裁无法履职的公告", ["其他"]),
+            ("立案违规", "high"),
+        )
+        self.assertEqual(
+            classify_title_risk("华升股份:关于终止发行股份及支付现金购买资产并撤回申请文件的公告", ["增发终止"]),
+            ("重组终止", "high"),
+        )
+        self.assertEqual(
+            classify_title_risk("全筑股份:关于股票停牌核查的公告", ["停牌公告"]),
+            ("停牌核查", "high"),
+        )
+        self.assertEqual(
+            classify_title_risk("某公司:关于媒体报道的澄清公告", ["澄清公告"]),
+            ("独立澄清", "high"),
+        )
+        self.assertEqual(
+            classify_title_risk("某公司:控股股东减持股份计划公告", ["减持"]),
+            ("减持/利空", "high"),
+        )
+        # False positives must return None
+        self.assertIsNone(
+            classify_title_risk("厦门港务:关于签订募集资金三方监管协议的公告", ["签订协议"])
+        )
+        self.assertIsNone(
+            classify_title_risk("某公司:关于股东提前终止减持计划暨减持结果的公告", ["减持"])
+        )
+        self.assertIsNone(
+            classify_title_risk("博菲电气:股票交易异常波动公告", ["股票交易异常波动"])
+        )
+
+    def test_body_clarification_extracts_real_cooling_quotes_and_skips_boilerplate(self) -> None:
+        huasheng_text = """
+        重要内容提示：
+        公司股票交易于2026年11月30日连续三个交易日收盘价格涨幅偏离值累计超过20%。
+        公司所获华为资质认证在全国范围内同类型数量较多，公司是华为众多合作伙伴之一。公司主要根据项目需求采购华为软硬件产品，其中前三季度向华为采购智算服务器金额不足 1000 万元、向华为供货金额不足 100 万元，相关业务规模较小，对公司业绩不构成重大影响，敬请广大投资者注意交易风险，理性决策，审慎投资。
+        """
+        excerpts = extract_body_clarification_excerpts(huasheng_text)
+        self.assertEqual(len(excerpts), 1)
+        self.assertIn("相关业务规模较小，对公司业绩不构成重大影响", excerpts[0])
+        self.assertNotIn("敬请广大投资者", excerpts[0])
+
+        # Routine abnormal notice with only boilerplate must produce zero hits
+        routine_text = """
+        一、股票交易异常波动的具体情况
+        公司股票连续三个交易日收盘价格跌幅偏离值累计超过20%。
+        二、核查情况
+        1.经自查，公司生产经营正常。
+        2.公司未发现近期公共媒体报道了可能或已经对本公司股票交易价格产生较大影响的未公开重大信息。
+        3.公司、控股股东不存在关于本公司的应披露而未披露的重大事项。
+        """
+        self.assertEqual(extract_body_clarification_excerpts(routine_text), [])
+
+        # Duplicate paragraph between summary and body must be deduplicated
+        geer_text = """
+        重要内容提示：
+         公司 注意到 近期 市场 对 抗量子密码 概念 关注度 较高， 目前 公司 抗量子密码
+        相关业务 正处于 市场 推广 初期， 其收入 占比 极小， 对 公司 营业收入 及 利润 贡献
+        极其有限， 后续收入 及 利润 情况 存在 重大 不确定性， 敬请 广大 投资者 理性 投资。
+        （三）股价敏感信息
+        公司注意到近期市场对抗量子密码概念关注度较高，目前公司抗量子密码相关业务正处于市场推广初期，其收入占比极小，对公司营业收入及利润贡献极其有限，后续收入及利润情况存在重大不确定性，敬请广大投资者理性投资。
+        """
+        geer_excerpts = extract_body_clarification_excerpts(geer_text)
+        self.assertEqual(len(geer_excerpts), 1)
+        self.assertIn("抗量子密码", geer_excerpts[0])
+        self.assertIn("占比极小", geer_excerpts[0])
+
+    def test_attach_risk_notices_with_mocked_eastmoney_and_cache(self) -> None:
+        fake_list = [
+            {
+                "codes": [{"stock_code": "000656"}],
+                "notice_date": "2026-12-14 00:00:00",
+                "title": "金科股份:关于公司股票存在可能因股价低于面值被终止上市的第五次风险提示公告",
+                "art_code": "AN1",
+                "columns": [{"column_name": "终止上市风险提示"}],
+            },
+            {
+                "codes": [{"stock_code": "000656"}],
+                "notice_date": "2026-12-11 00:00:00",
+                "title": "金科股份:关于公司股票存在可能因股价低于面值被终止上市的第四次风险提示公告",
+                "art_code": "AN2",
+                "columns": [{"column_name": "终止上市风险提示"}],
+            },
+            {
+                "codes": [{"stock_code": "002786"}],
+                "notice_date": "2026-12-11 00:00:00",
+                "title": "银宝山新:关于股票交易异常波动的公告",
+                "art_code": "AN3",
+                "columns": [{"column_name": "股票交易异常波动"}],
+            },
+        ]
+        fake_body = "近期公司关注到中国商飞订单报道。飞机制造业务非公司主营业务，相关订单金额极小，对公司整体经营业绩不构成重大影响。"
+        with tempfile.TemporaryDirectory() as tmp:
+            data_dir = Path(tmp)
+            stocks = [{"code": "000656", "name": "金科股份"}, {"code": "002786", "name": "银宝山新"}]
+            with (
+                patch("pipeline.src.risk_notices._fetch_notice_list_batch", return_value=fake_list) as m_list,
+                patch("pipeline.src.risk_notices._fetch_notice_body", return_value=fake_body) as m_body,
+            ):
+                out1 = attach_risk_notices_to_stocks(stocks, "2026-12-14", data_dir)
+                self.assertEqual(len(out1[0]["riskNotices"]), 1)  # 5th & 4th collapsed to latest 1
+                self.assertEqual(out1[0]["riskNotices"][0]["category"], "退市风险")
+                self.assertEqual(len(out1[1]["riskNotices"]), 1)
+                self.assertEqual(out1[1]["riskNotices"][0]["category"], "概念澄清")
+                self.assertIn("非公司主营业务", out1[1]["riskNotices"][0]["excerpt"])
+                self.assertEqual(m_list.call_count, 1)
+                self.assertEqual(m_body.call_count, 1)
+
+                # Second call for same date & codes hits cache (zero network calls)
+                out2 = attach_risk_notices_to_stocks(stocks, "2026-12-14", data_dir)
+                self.assertEqual(m_list.call_count, 1)
+                self.assertEqual(m_body.call_count, 1)
+                self.assertEqual(out2[1]["riskNotices"][0]["category"], "概念澄清")
+
+
+if __name__ == "__main__":
+    unittest.main()

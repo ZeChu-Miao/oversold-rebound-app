@@ -524,6 +524,70 @@ class FastApiEndpointTests(unittest.TestCase):
 
             self.assertEqual(seen_calls, [("2026-12-15", True), ("2026-12-14", False)])
 
+    def test_api_day_attaches_latest_cumulative_from_raw_fallback(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            data_dir = Path(tmp)
+            write_published_dataset(
+                data_dir,
+                {
+                    "2026-12-15": [
+                        {
+                            "code": "605577",
+                            "name": "龙版传媒",
+                            "exchange": "SH",
+                            "close": 17.67,
+                            "preClose": 19.63,
+                            "pctChg": -9.98,
+                            "consecutiveDropDays": 1,
+                            "isOneLineLimitDown": False,
+                        }
+                    ],
+                },
+                drop_threshold_pct=5.0,
+            )
+            # Simulate an existing financials.json that has `raw` and `quarters` but no `cumulative` yet
+            financials_path(data_dir).write_text(
+                json.dumps(
+                    {
+                        "raw": {
+                            "605577": {
+                                "2025-09-30": ["2025-10-30", 294266825.86],
+                                "2026-09-30": ["2026-10-28", 265410131.46],
+                            }
+                        },
+                        "quarters": {
+                            "605577": [
+                                {
+                                    "reportDate": "2026-09-30",
+                                    "period": "26Q3",
+                                    "noticeDate": "2026-10-28",
+                                    "netProfit": 186732132.09,
+                                    "netProfitText": "1.87亿",
+                                    "yoyPct": 7.18,
+                                    "status": "growth",
+                                    "dot": "🟢",
+                                }
+                            ]
+                        },
+                    },
+                    ensure_ascii=False,
+                ),
+                encoding="utf-8",
+            )
+            client = TestClient(create_app(make_test_config(data_dir)))
+            with patch(
+                "server.app.attach_risk_notices_to_stocks",
+                side_effect=lambda stocks, trade_date, data_dir, **kwargs: [
+                    dict(s, riskNotices=[]) for s in stocks
+                ],
+            ):
+                resp = client.get("/api/days/2026-12-15", params={"token": "secret123"})
+                self.assertEqual(resp.status_code, 200)
+                stock = resp.json()["stocks"][0]
+                self.assertEqual(stock["latestCumulative"]["period"], "2026三季报")
+                self.assertEqual(stock["latestCumulative"]["netProfitText"], "2.65亿")
+                self.assertAlmostEqual(stock["latestCumulative"]["yoyPct"], -9.81, places=2)
+
 
 if __name__ == "__main__":
     unittest.main()

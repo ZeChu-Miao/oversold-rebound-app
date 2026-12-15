@@ -5,9 +5,13 @@ from datetime import date
 
 from pipeline.src.financials import (
     attach_financials_to_stocks,
+    build_cumulative_map_from_raw,
     classify_quarter_status,
+    compute_cumulative_records,
     compute_single_quarter_records,
     format_cny_amount,
+    format_cumulative_label,
+    get_latest_cumulative_as_of,
     get_recent_quarters_as_of,
     recent_report_dates,
 )
@@ -71,6 +75,57 @@ class SingleQuarterFinancialsTests(unittest.TestCase):
         )
         self.assertEqual(enriched[0]["quarterDots"], "🟢")
         self.assertEqual(enriched[0]["latestQuarter"]["status"], "growth")
+
+    def test_latest_cumulative_report_point_in_time_and_raw_fallback(self) -> None:
+        # Modeled after 龙版传媒 (605577)
+        raw = {
+            "605577": {
+                "2024-12-31": ["2025-04-25", 201348541.36],
+                "2025-09-30": ["2025-10-30", 294266825.86],
+                "2025-12-31": ["2026-04-25", 224076921.90],
+                "2026-03-31": ["2026-04-29", 123290900.05],
+                "2026-06-30": ["2026-08-26", 78677999.37],
+                "2026-09-30": ["2026-10-28", 265410131.46],
+            }
+        }
+        cum_map = build_cumulative_map_from_raw(raw)
+        self.assertEqual(format_cumulative_label("2026-03-31"), "2026一季报")
+        self.assertEqual(format_cumulative_label("2026-06-30"), "2026半年报")
+        self.assertEqual(format_cumulative_label("2026-09-30"), "2026三季报")
+        self.assertEqual(format_cumulative_label("2025-12-31"), "2025年报")
+
+        # As of 2026-12-15 -> latest is 2026三季报 (2.65亿, -9.81%, 🟡)
+        latest_dec = get_latest_cumulative_as_of(cum_map, "605577", "2026-12-15")
+        assert latest_dec is not None
+        self.assertEqual(latest_dec["period"], "2026三季报")
+        self.assertEqual(latest_dec["netProfitText"], "2.65亿")
+        self.assertAlmostEqual(float(latest_dec["yoyPct"]), -9.81, places=2)
+        self.assertEqual(latest_dec["status"], "profit_down")
+        self.assertFalse(latest_dec["isAnnual"])
+
+        # As of 2026-04-26 (after 2025年报 notice 04-25, before 2026一季报 notice 04-29) -> 2025年报 (+11.29%, 🟢)
+        latest_apr = get_latest_cumulative_as_of(cum_map, "605577", "2026-04-26")
+        assert latest_apr is not None
+        self.assertEqual(latest_apr["period"], "2025年报")
+        self.assertEqual(latest_apr["netProfitText"], "2.24亿")
+        self.assertAlmostEqual(float(latest_apr["yoyPct"]), 11.29, places=2)
+        self.assertEqual(latest_apr["status"], "growth")
+        self.assertTrue(latest_apr["isAnnual"])
+
+        # Direct compute_cumulative_records sanity
+        recs = compute_cumulative_records(
+            {rd: (vals[0], vals[1]) for rd, vals in raw["605577"].items()}
+        )
+        self.assertEqual(recs[-1]["period"], "2026三季报")
+
+        # attach_financials_to_stocks attaches latestCumulative when cumulative_by_code is provided
+        enriched = attach_financials_to_stocks(
+            [{"code": "605577", "name": "龙版传媒"}],
+            {},
+            as_of_date="2026-12-15",
+            cumulative_by_code=cum_map,
+        )
+        self.assertEqual(enriched[0]["latestCumulative"]["period"], "2026三季报")
 
 
 if __name__ == "__main__":

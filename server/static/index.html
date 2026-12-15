@@ -231,6 +231,18 @@
       border-top: 1px dashed #e2e8f0;
     }
     .fin-drawer.open { display: block; }
+    .fin-cum-row {
+      display: flex; justify-content: space-between; align-items: center; gap: 8px;
+      padding: 6px 8px; margin: 4px 0 6px;
+      background: #f1f5f9; border-radius: 6px; font-size: 12px;
+    }
+    .fin-cum-left { display: inline-flex; align-items: center; gap: 5px; font-weight: 600; color: #1e293b; }
+    .fin-cum-tag {
+      font-size: 10px; font-weight: 500; color: #475569;
+      background: #e2e8f0; padding: 1px 5px; border-radius: 4px;
+    }
+    .fin-cum-right { display: inline-flex; align-items: center; gap: 10px; font-variant-numeric: tabular-nums; }
+    .fin-cum-profit { font-weight: 600; color: #0f172a; }
     .fin-table {
       width: 100%; border-collapse: collapse; font-size: 12px;
     }
@@ -609,7 +621,7 @@
       if (drawer && toggle) {
         const isOpen = expandedCodes.has(code);
         drawer.classList.toggle("open", isOpen);
-        toggle.textContent = isOpen ? "收起 ▴" : "4季 ▾";
+        toggle.textContent = isOpen ? "收起 ▴" : "财报 ▾";
       }
     }
 
@@ -650,15 +662,39 @@
         `;
       }).join("");
 
+      const cum = s.latestCumulative;
+      let cumHtml = "";
+      if (cum) {
+        const cYoyText = formatYoy(cum.yoyPct);
+        const cYoyClass = cum.yoyPct === null || cum.yoyPct === undefined
+          ? ""
+          : (Number(cum.yoyPct) > 0 ? "yoy-pos" : "yoy-neg");
+        const cTag = cum.isAnnual ? "全年" : "累计";
+        cumHtml = `
+          <div class="fin-cum-row">
+            <span class="fin-cum-left">
+              <span class="dot dot-${cum.status}"></span>
+              <span>${escapeHtml(cum.period)}</span>
+              <span class="fin-cum-tag">${cTag}</span>
+            </span>
+            <span class="fin-cum-right">
+              <span class="fin-cum-profit">${escapeHtml(cum.netProfitText)}</span>
+              <span class="${cYoyClass}">${cYoyText}</span>
+            </span>
+          </div>
+        `;
+      }
+
       return `
         <div class="fin-bar" onclick="toggleQuarterDetail('${s.code}')">
           <div class="fin-summary">
             <span class="dots">${dotsHtml}</span>
             <span class="fin-latest-text">${latestSummary}</span>
           </div>
-          <span id="fin-toggle-${s.code}" class="fin-toggle">${isOpen ? "收起 ▴" : "4季 ▾"}</span>
+          <span id="fin-toggle-${s.code}" class="fin-toggle">${isOpen ? "收起 ▴" : "财报 ▾"}</span>
         </div>
         <div id="fin-drawer-${s.code}" class="fin-drawer ${isOpen ? "open" : ""}">
+          ${cumHtml}
           <table class="fin-table">
             <thead>
               <tr>

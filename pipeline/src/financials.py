@@ -62,6 +62,13 @@ def format_quarter_label(report_date: str) -> str:
     return f"{yy}{q_map.get(mm_dd, mm_dd)}"
 
 
+def format_cumulative_label(report_date: str) -> str:
+    year = report_date[:4]
+    mm_dd = report_date[5:10]
+    c_map = {"03-31": "一季报", "06-30": "半年报", "09-30": "三季报", "12-31": "年报"}
+    return f"{year}{c_map.get(mm_dd, mm_dd)}"
+
+
 def default_notice_date(report_date: str) -> str:
     year = int(report_date[:4])
     mm_dd = report_date[5:10]
@@ -163,6 +170,57 @@ def compute_single_quarter_records(
             }
         )
     return records
+
+
+def compute_cumulative_records(
+    cumulative_by_report_date: Mapping[str, Tuple[str, float]],
+) -> List[Dict[str, object]]:
+    """
+    Build cumulative (一季报/半年报/三季报/年报) net profit & YoY% records directly from
+    Eastmoney cumulative report rows, sorted by reportDate ascending.
+    """
+    records: List[Dict[str, object]] = []
+    for report_date in sorted(cumulative_by_report_date.keys()):
+        notice_date, cum_profit = cumulative_by_report_date[report_date]
+        prev_year_key = f"{int(report_date[:4]) - 1}-{report_date[5:10]}"
+        yoy_pct: Optional[float] = None
+        if prev_year_key in cumulative_by_report_date:
+            prev_cum = cumulative_by_report_date[prev_year_key][1]
+            if abs(prev_cum) > 1e-6:
+                yoy_pct = round((cum_profit - prev_cum) / abs(prev_cum) * 100.0, 2)
+
+        status = classify_quarter_status(cum_profit, yoy_pct)
+        records.append(
+            {
+                "reportDate": report_date,
+                "period": format_cumulative_label(report_date),
+                "noticeDate": notice_date,
+                "netProfit": round(cum_profit, 2),
+                "netProfitText": format_cny_amount(cum_profit),
+                "yoyPct": yoy_pct,
+                "status": status,
+                "dot": STATUS_EMOJI[status],
+                "isAnnual": report_date.endswith("-12-31"),
+            }
+        )
+    return records
+
+
+def build_cumulative_map_from_raw(
+    raw_map: Mapping[str, Mapping[str, Sequence[object]]],
+) -> Dict[str, List[Dict[str, object]]]:
+    """Derive cumulative records map from raw store (backward-compatible fallback)."""
+    cumulative_map: Dict[str, List[Dict[str, object]]] = {}
+    for code, stock_raw in raw_map.items():
+        typed_cum = {
+            str(rd): (str(vals[0]), float(vals[1]))
+            for rd, vals in stock_raw.items()
+            if isinstance(vals, (list, tuple)) and len(vals) >= 2
+        }
+        c_list = compute_cumulative_records(typed_cum)
+        if c_list:
+            cumulative_map[str(code)] = c_list[-10:]
+    return cumulative_map
 
 
 def fetch_cumulative_report_period(
@@ -280,6 +338,7 @@ def sync_financials(
     # Prune raw records older than the newest 16 report dates to keep file compact.
     keep_periods = set(recent_report_dates(anchor_dt, count=16))
     quarters_map: Dict[str, List[Dict[str, object]]] = {}
+    cumulative_map: Dict[str, List[Dict[str, object]]] = {}
 
     for code, stock_raw in raw_map.items():
         pruned_raw = {rd: vals for rd, vals in stock_raw.items() if rd in keep_periods}
@@ -289,6 +348,9 @@ def sync_financials(
         if q_list:
             # Keep newest 10 single-quarter entries (enough for 1-year point-in-time 4Q lookup).
             quarters_map[code] = q_list[-10:]
+        c_list = compute_cumulative_records(typed_cum)
+        if c_list:
+            cumulative_map[code] = c_list[-10:]
 
     data_dir.mkdir(parents=True, exist_ok=True)
     payload = {
@@ -296,6 +358,7 @@ def sync_financials(
         "periods": sorted(keep_periods),
         "raw": raw_map,
         "quarters": quarters_map,
+        "cumulative": cumulative_map,
     }
     financials_path(data_dir).write_text(
         json.dumps(payload, ensure_ascii=False, separators=(",", ":")),
@@ -327,19 +390,45 @@ def get_recent_quarters_as_of(
     return eligible[:limit]
 
 
+def get_latest_cumulative_as_of(
+    cumulative_by_code: Mapping[str, Sequence[Mapping[str, object]]],
+    code: str,
+    as_of_date: str,
+) -> Optional[Dict[str, object]]:
+    """
+    Point-in-time lookup (zero look-ahead bias):
+    Return the single latest announced cumulative report (一季报/半年报/三季报/年报)
+    whose `noticeDate <= as_of_date`.
+    """
+    items = cumulative_by_code.get(code)
+    if not items:
+        return None
+    eligible = [dict(r) for r in items if str(r.get("noticeDate", "")) <= as_of_date]
+    if not eligible:
+        return None
+    eligible.sort(key=lambda r: str(r.get("reportDate", "")), reverse=True)
+    return eligible[0]
+
+
 def attach_financials_to_stocks(
     stocks: Sequence[Mapping[str, object]],
     quarters_by_code: Mapping[str, Sequence[Mapping[str, object]]],
     as_of_date: str,
     limit: int = 4,
+    cumulative_by_code: Optional[Mapping[str, Sequence[Mapping[str, object]]]] = None,
 ) -> List[Dict[str, object]]:
-    """Enrich screened stock records with point-in-time recent 4 single quarters (newest -> oldest)."""
+    """Enrich screened stock records with point-in-time recent 4 single quarters and optional latest cumulative report."""
     enriched: List[Dict[str, object]] = []
     for item in stocks:
         rec = dict(item)
-        quarters = get_recent_quarters_as_of(quarters_by_code, str(rec["code"]), as_of_date, limit=limit)
+        code = str(rec["code"])
+        quarters = get_recent_quarters_as_of(quarters_by_code, code, as_of_date, limit=limit)
         rec["quarters"] = quarters
         rec["quarterDots"] = "".join(str(q.get("dot", "")) for q in quarters)
         rec["latestQuarter"] = quarters[0] if quarters else None
+        if cumulative_by_code is not None:
+            rec["latestCumulative"] = get_latest_cumulative_as_of(
+                cumulative_by_code, code, as_of_date
+            )
         enriched.append(rec)
     return enriched

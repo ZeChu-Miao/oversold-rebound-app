@@ -15,6 +15,7 @@ from fastapi.staticfiles import StaticFiles
 
 from pipeline.src.financials import (
     attach_financials_to_stocks,
+    build_cumulative_map_from_raw,
     financials_path,
     load_financials_store,
 )
@@ -220,17 +221,26 @@ def create_app(config: Optional[ServerConfig] = None) -> FastAPI:
             "dayCounts": counts,
         }
 
-    fin_cache: Dict[str, object] = {"mtime": -1.0, "quarters": {}}
+    fin_cache: Dict[str, object] = {"mtime": -1.0, "quarters": {}, "cumulative": {}}
 
-    def get_quarters_map() -> Dict[str, List[Dict[str, object]]]:
+    def get_financials_maps() -> tuple[Dict[str, List[Dict[str, object]]], Dict[str, List[Dict[str, object]]]]:
         path = financials_path(cfg.data_dir)
         if not path.exists():
-            return {}
+            return {}, {}
         mtime = path.stat().st_mtime
         if mtime != fin_cache["mtime"]:
-            fin_cache["quarters"] = load_financials_store(cfg.data_dir).get("quarters") or {}
+            store = load_financials_store(cfg.data_dir)
+            quarters = store.get("quarters") or {}
+            cumulative = store.get("cumulative")
+            if not cumulative and store.get("raw"):
+                cumulative = build_cumulative_map_from_raw(store.get("raw") or {})  # type: ignore[arg-type]
+            fin_cache["quarters"] = quarters
+            fin_cache["cumulative"] = cumulative or {}
             fin_cache["mtime"] = mtime
-        return fin_cache["quarters"]  # type: ignore[return-value]
+        return (
+            fin_cache["quarters"],  # type: ignore[return-value]
+            fin_cache["cumulative"],  # type: ignore[return-value]
+        )
 
     @app.get("/api/days/{trade_date}", dependencies=[Depends(verify_access)])
     def api_day(
@@ -247,7 +257,13 @@ def create_app(config: Optional[ServerConfig] = None) -> FastAPI:
             trade_date,
             active_threshold,
         )
-        stocks = attach_financials_to_stocks(stocks, get_quarters_map(), trade_date)
+        quarters_map, cumulative_map = get_financials_maps()
+        stocks = attach_financials_to_stocks(
+            stocks,
+            quarters_map,
+            trade_date,
+            cumulative_by_code=cumulative_map,
+        )
         latest_date = max(days_data.keys())
         stocks = attach_risk_notices_to_stocks(
             stocks,

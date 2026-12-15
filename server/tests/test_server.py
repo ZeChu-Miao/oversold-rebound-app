@@ -347,7 +347,7 @@ class FastApiEndpointTests(unittest.TestCase):
 
             with patch(
                 "server.app.attach_risk_notices_to_stocks",
-                side_effect=lambda stocks, trade_date, data_dir: [
+                side_effect=lambda stocks, trade_date, data_dir, **kwargs: [
                     {
                         **s,
                         "riskNotices": [
@@ -474,6 +474,55 @@ class FastApiEndpointTests(unittest.TestCase):
         self.assertIn("尾盘精选", empty_chunks[0])
         self.assertIn("精选 0 只", empty_chunks[0])
         self.assertIn("无符合尾盘精选条件", empty_chunks[0])
+
+    def test_api_day_enables_post_close_notices_only_for_latest_trading_date(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            data_dir = Path(tmp)
+            write_published_dataset(
+                data_dir,
+                {
+                    "2026-12-14": [
+                        {
+                            "code": "002015",
+                            "name": "协鑫能科",
+                            "exchange": "SZ",
+                            "close": 12.47,
+                            "preClose": 13.60,
+                            "pctChg": -8.31,
+                            "consecutiveDropDays": 1,
+                            "isOneLineLimitDown": False,
+                        }
+                    ],
+                    "2026-12-15": [
+                        {
+                            "code": "002015",
+                            "name": "协鑫能科",
+                            "exchange": "SZ",
+                            "close": 11.23,
+                            "preClose": 12.47,
+                            "pctChg": -9.94,
+                            "consecutiveDropDays": 2,
+                            "isOneLineLimitDown": False,
+                        }
+                    ],
+                },
+                drop_threshold_pct=5.0,
+            )
+            cfg = make_test_config(data_dir)
+            client = TestClient(create_app(cfg))
+            seen_calls = []
+
+            def fake_attach(stocks, trade_date, data_dir, lookback_days=14, include_post_close=False):
+                seen_calls.append((trade_date, include_post_close))
+                return [dict(s, riskNotices=[]) for s in stocks]
+
+            with patch("server.app.attach_risk_notices_to_stocks", side_effect=fake_attach):
+                r_latest = client.get("/api/days/2026-12-15", params={"token": "secret123"})
+                self.assertEqual(r_latest.status_code, 200)
+                r_hist = client.get("/api/days/2026-12-14", params={"token": "secret123"})
+                self.assertEqual(r_hist.status_code, 200)
+
+            self.assertEqual(seen_calls, [("2026-12-15", True), ("2026-12-14", False)])
 
 
 if __name__ == "__main__":

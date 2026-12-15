@@ -248,7 +248,13 @@ def create_app(config: Optional[ServerConfig] = None) -> FastAPI:
             active_threshold,
         )
         stocks = attach_financials_to_stocks(stocks, get_quarters_map(), trade_date)
-        stocks = attach_risk_notices_to_stocks(stocks, trade_date=trade_date, data_dir=cfg.data_dir)
+        latest_date = max(days_data.keys())
+        stocks = attach_risk_notices_to_stocks(
+            stocks,
+            trade_date=trade_date,
+            data_dir=cfg.data_dir,
+            include_post_close=(trade_date == latest_date),
+        )
         return {
             "date": trade_date,
             "thresholdPct": active_threshold,

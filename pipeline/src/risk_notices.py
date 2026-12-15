@@ -16,6 +16,7 @@ import requests
 logger = logging.getLogger(__name__)
 
 DEFAULT_RISK_LOOKBACK_DAYS = 14
+POST_CLOSE_LOOKAHEAD_DAYS = 10
 RISK_CACHE_FILENAME = "risk_notices_cache.json"
 TODAY_CACHE_TTL_SECONDS = 15 * 60
 CST = timezone(timedelta(hours=8))
@@ -461,8 +462,12 @@ def _save_cache_unlocked(data_dir: Path) -> None:
 def invalidate_risk_cache_for_date(data_dir: Path, trade_date: str) -> None:
     with _cache_lock:
         _, day_cache = _load_cache_unlocked(data_dir)
-        if trade_date in day_cache:
-            del day_cache[trade_date]
+        removed = False
+        for key in (trade_date, f"{trade_date}:latest"):
+            if key in day_cache:
+                del day_cache[key]
+                removed = True
+        if removed:
             try:
                 _save_cache_unlocked(data_dir)
             except Exception as exc:
@@ -777,10 +782,17 @@ def fetch_risk_notices_for_date(
     data_dir: Path,
     lookback_days: int = DEFAULT_RISK_LOOKBACK_DAYS,
     timeout: float = 8.0,
+    include_post_close: bool = False,
 ) -> Dict[str, List[Dict[str, object]]]:
     """
     Return {code: [risk_notice_dict, ...]} for the given codes as of `trade_date`
-    looking back `lookback_days` calendar days (strictly notice_date <= trade_date).
+    looking back `lookback_days` calendar days.
+    - When `include_post_close=False` (default, historical review & strict backtesting):
+      strictly enforces `notice_date <= trade_date` (no lookahead bias).
+    - When `include_post_close=True` (reviewing the latest trading day):
+      extends the upper bound to include already-published post-close notices whose
+      statutory `notice_date` is stamped for the next trading day (T+1 / Monday / post-holiday),
+      and uses a separate TTL-bound cache key (`<trade_date>:latest`) so historical cache stays clean.
     """
     unique_codes = sorted({str(c).strip() for c in codes if str(c).strip()})
     if not unique_codes:
@@ -789,22 +801,32 @@ def fetch_risk_notices_for_date(
     now_cst = datetime.now(CST)
     today_iso = now_cst.date().isoformat()
     now_ts = time.time()
+    cache_key = f"{trade_date}:latest" if include_post_close else trade_date
 
     with _cache_lock:
         body_cache, day_cache = _load_cache_unlocked(data_dir)
-        cached_day = day_cache.get(trade_date)
+        cached_day = day_cache.get(cache_key)
         if cached_day:
             cached_codes = set(cached_day.get("codes") or [])
             fetched_ts = float(cached_day.get("fetchedTs") or 0.0)
-            is_fresh = (trade_date < today_iso) or ((now_ts - fetched_ts) < TODAY_CACHE_TTL_SECONDS)
+            if include_post_close:
+                is_fresh = (now_ts - fetched_ts) < TODAY_CACHE_TTL_SECONDS
+            else:
+                is_fresh = (trade_date < today_iso) or ((now_ts - fetched_ts) < TODAY_CACHE_TTL_SECONDS)
             if is_fresh and set(unique_codes).issubset(cached_codes):
                 by_code = cached_day.get("byCode") or {}
                 return {c: list(by_code.get(c, [])) for c in unique_codes}
 
     anchor = date.fromisoformat(trade_date)
     begin_date = (anchor - timedelta(days=lookback_days)).isoformat()
+    if include_post_close:
+        notice_end_date = (max(anchor, now_cst.date()) + timedelta(days=POST_CLOSE_LOOKAHEAD_DAYS)).isoformat()
+        qa_end_date = max(trade_date, today_iso)
+    else:
+        notice_end_date = trade_date
+        qa_end_date = trade_date
 
-    raw_notices = _fetch_notice_list_batch(unique_codes, begin_date, trade_date, timeout=timeout)
+    raw_notices = _fetch_notice_list_batch(unique_codes, begin_date, notice_end_date, timeout=timeout)
 
     risks_by_code: Dict[str, List[Dict[str, object]]] = {c: [] for c in unique_codes}
     body_candidates: Dict[str, List[Dict[str, object]]] = {}
@@ -817,7 +839,7 @@ def fetch_risk_notices_for_date(
         if code not in risks_by_code:
             continue
         notice_dt = str(it.get("notice_date") or "")[:10]
-        if not notice_dt or notice_dt > trade_date or notice_dt < begin_date:
+        if not notice_dt or notice_dt > notice_end_date or notice_dt < begin_date:
             continue
         title = str(it.get("title") or "").strip()
         art_code = str(it.get("art_code") or "").strip()
@@ -891,7 +913,7 @@ def fetch_risk_notices_for_date(
     # Also scan recent 14-day 互动易/董秘问答 (Sina dongmiqa) for concept denials not in official notices
     with ThreadPoolExecutor(max_workers=min(8, len(unique_codes))) as pool:
         qa_futs = {
-            pool.submit(_fetch_stock_dongmi_qa, code, begin_date, trade_date, timeout): code
+            pool.submit(_fetch_stock_dongmi_qa, code, begin_date, qa_end_date, timeout): code
             for code in unique_codes
         }
         for fut in as_completed(qa_futs):
@@ -943,11 +965,11 @@ def fetch_risk_notices_for_date(
 
         # Only cache the day result if all candidate bodies succeeded (prevents caching partial misses)
         if not had_body_failure:
-            prev_day = day_cache.get(trade_date) or {}
+            prev_day = day_cache.get(cache_key) or {}
             merged_codes = sorted(set(prev_day.get("codes") or []) | set(unique_codes))
             merged_by_code = dict(prev_day.get("byCode") or {})
             merged_by_code.update(deduped)
-            day_cache[trade_date] = {
+            day_cache[cache_key] = {
                 "fetchedTs": now_ts,
                 "codes": merged_codes,
                 "byCode": merged_by_code,
@@ -965,6 +987,7 @@ def attach_risk_notices_to_stocks(
     trade_date: str,
     data_dir: Path,
     lookback_days: int = DEFAULT_RISK_LOOKBACK_DAYS,
+    include_post_close: bool = False,
 ) -> List[Dict[str, object]]:
     """
     Attach `riskNotices` to each stock dict for webpage display.
@@ -979,6 +1002,7 @@ def attach_risk_notices_to_stocks(
                 trade_date=trade_date,
                 data_dir=data_dir,
                 lookback_days=lookback_days,
+                include_post_close=include_post_close,
             )
         except Exception as exc:
             logger.warning("Risk notice enrichment skipped for %s: %s", trade_date, exc)

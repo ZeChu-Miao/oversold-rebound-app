@@ -10,6 +10,7 @@ from pipeline.src.risk_notices import (
     classify_title_risk,
     extract_body_clarification_excerpts,
     extract_body_delisting_excerpts,
+    invalidate_risk_cache_for_date,
     is_abnormal_or_risk_notice,
     is_qa_clarification,
 )
@@ -244,6 +245,46 @@ class RiskNoticesTests(unittest.TestCase):
                 self.assertEqual(m_list.call_count, 1)
                 self.assertEqual(m_body.call_count, 1)
                 self.assertEqual(out2[1]["riskNotices"][0]["category"], "概念澄清")
+
+    def test_include_post_close_includes_next_day_notice_without_polluting_historical_cache(self) -> None:
+        fake_list = [
+            {
+                "codes": [{"stock_code": "002015"}],
+                "notice_date": "2026-12-16 00:00:00",
+                "title": "协鑫能科:关于公司间接控股股东、实际控制人兼董事因非本公司事项收到中国证监会《立案告知书》的公告",
+                "art_code": "AN_NEXT_DAY",
+                "columns": [{"column_name": "立案调查"}],
+            },
+        ]
+        with tempfile.TemporaryDirectory() as tmp:
+            data_dir = Path(tmp)
+            stocks = [{"code": "002015", "name": "协鑫能科"}]
+            with (
+                patch("pipeline.src.risk_notices._fetch_notice_list_batch", return_value=fake_list) as m_list,
+                patch("pipeline.src.risk_notices._fetch_stock_dongmi_qa", return_value=[]),
+            ):
+                # Reviewing latest trading day (2026-12-15) with include_post_close=True picks up 2026-12-16 notice
+                latest_out = attach_risk_notices_to_stocks(
+                    stocks, "2026-12-15", data_dir, include_post_close=True
+                )
+                self.assertEqual(len(latest_out[0]["riskNotices"]), 1)
+                self.assertEqual(latest_out[0]["riskNotices"][0]["category"], "立案违规")
+                self.assertEqual(latest_out[0]["riskNotices"][0]["date"], "2026-12-16")
+                self.assertEqual(m_list.call_count, 1)
+
+                # Historical mode (include_post_close=False) uses separate cache and strictly blocks 2026-12-16
+                hist_out = attach_risk_notices_to_stocks(
+                    stocks, "2026-12-15", data_dir, include_post_close=False
+                )
+                self.assertEqual(hist_out[0]["riskNotices"], [])
+                self.assertEqual(m_list.call_count, 2)
+
+                # Invalidation clears both historical and :latest cache keys
+                invalidate_risk_cache_for_date(data_dir, "2026-12-15")
+                attach_risk_notices_to_stocks(
+                    stocks, "2026-12-15", data_dir, include_post_close=True
+                )
+                self.assertEqual(m_list.call_count, 3)
 
 
 if __name__ == "__main__":

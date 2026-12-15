@@ -95,6 +95,16 @@ class RiskNoticesTests(unittest.TestCase):
         self.assertIn("抗量子密码", geer_excerpts[0])
         self.assertIn("占比极小", geer_excerpts[0])
 
+        # Modifiers between verb and 收入 / 比例 (东信和平 12-11 & 12-05 real wording)
+        dongxin_text = """
+        3.公司关注到近期市场对“后量子密码”概念关注度较高。经公司核查，截至目前尚未产生后量子密码领域相关收入。公司主营业务未发生重大变化。
+        截至2026年第三季度末，公司数字人民币相关业务实现的营业收入占公司当期营业收入比例不足1‰。
+        """
+        dongxin_excerpts = extract_body_clarification_excerpts(dongxin_text)
+        self.assertEqual(len(dongxin_excerpts), 2)
+        self.assertIn("尚未产生后量子密码领域相关收入", dongxin_excerpts[0])
+        self.assertIn("比例不足1‰", dongxin_excerpts[1])
+
     def test_attach_risk_notices_with_mocked_eastmoney_and_cache(self) -> None:
         fake_list = [
             {

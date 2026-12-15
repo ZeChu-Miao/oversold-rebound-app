@@ -24,6 +24,7 @@ EASTMONEY_NOTICE_LIST_URL = "https://np-anotice-stock.eastmoney.com/api/security
 EASTMONEY_NOTICE_BODY_URL = "https://np-cnotice-stock.eastmoney.com/api/content/ann"
 SINA_BULLETIN_LIST_URL = "https://vip.stock.finance.sina.com.cn/corp/go.php/vCB_AllBulletin/stockid/{code}.phtml"
 SINA_BULLETIN_HOST = "https://vip.stock.finance.sina.com.cn"
+SINA_STOCK_NEWS_URL = "https://vip.stock.finance.sina.com.cn/corp/go.php/vCB_AllNewsStock/symbol/{symbol}.phtml"
 EASTMONEY_HEADERS = {
     "User-Agent": (
         "Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
@@ -42,6 +43,10 @@ SINA_HEADERS = {
 }
 SINA_BULLETIN_ENTRY_RE = re.compile(
     r"(\d{4}-\d{2}-\d{2})&nbsp;<a[^>]+href=['\"](/corp/view/vCB_AllBulletinDetail\.php\?[^'\"]+)['\"][^>]*>([^<]+)</a>",
+    re.I,
+)
+SINA_DONGMI_QA_RE = re.compile(
+    r"(\d{4}-\d{2}-\d{2})&nbsp;\d{2}:\d{2}&nbsp;&nbsp;<a[^>]+href=['\"]([^'\"]*dongmiqa[^'\"]+)['\"][^>]*>([^<]+)</a>",
     re.I,
 )
 SINA_CONTENT_DIV_RE = re.compile(r'<div[^>]+id=["\']content["\'][^>]*>(.*?)</div>', re.S | re.I)
@@ -648,6 +653,88 @@ def _fetch_stock_candidate_bodies(
     return bodies, had_failure
 
 
+def _infer_sina_symbol(code: str) -> Optional[str]:
+    if len(code) != 6 or not code.isdigit():
+        return None
+    if code.startswith(("600", "601", "603", "605", "688")):
+        return f"sh{code}"
+    if code.startswith(("000", "001", "002", "003", "300", "301")):
+        return f"sz{code}"
+    return None
+
+
+def is_qa_clarification(title: str) -> Optional[str]:
+    """
+    Check a Sina 董秘问答 (互动易 / 上证e互动) reply title against our universal
+    clarification semantic skeletons. Skips investor questions (`投资者提问：...`).
+    Returns cleaned clarification text if matched, else None.
+    """
+    raw = (title or "").strip()
+    if not raw or raw.startswith(("投资者提问", "问：", "问:")):
+        return None
+    body = raw
+    for sep in ("：", ":"):
+        if sep in body:
+            body = body.split(sep, 1)[1].strip()
+            break
+    if len(body) < 8:
+        return None
+    if any(bp.search(body) for bp in BOILERPLATE_SKIP_PATTERNS):
+        return None
+    if any(pat.search(body) for pat in CLARIFICATION_BODY_PATTERNS):
+        return body
+    return None
+
+
+def _fetch_stock_dongmi_qa(
+    code: str,
+    begin_date: str,
+    end_date: str,
+    timeout: float = 6.0,
+) -> List[Dict[str, object]]:
+    """Fetch recent 互动易 / 董秘问答 clarification hits for one stock from Sina Finance."""
+    symbol = _infer_sina_symbol(code)
+    if not symbol:
+        return []
+    url = SINA_STOCK_NEWS_URL.format(symbol=symbol)
+    last_exc: Optional[Exception] = None
+    resp_text = ""
+    for attempt in range(1, 3):
+        try:
+            resp = requests.get(url, headers=SINA_HEADERS, timeout=timeout)
+            resp.raise_for_status()
+            resp.encoding = "gbk"
+            resp_text = resp.text
+            break
+        except Exception as exc:
+            last_exc = exc
+            if attempt < 2:
+                time.sleep(0.25)
+    if not resp_text and last_exc is not None:
+        raise last_exc
+
+    hits: List[Dict[str, object]] = []
+    for dt_str, href, raw_title in SINA_DONGMI_QA_RE.findall(resp_text):
+        if not (begin_date <= dt_str <= end_date):
+            continue
+        clean_title = html.unescape(raw_title).strip()
+        excerpt = is_qa_clarification(clean_title)
+        if not excerpt:
+            continue
+        hits.append(
+            {
+                "category": "概念澄清",
+                "level": "clarify",
+                "date": dt_str,
+                "title": f"互动易/董秘问答：{clean_title}",
+                "excerpt": excerpt if excerpt.endswith(("。", "！", "？")) else f"{excerpt}。",
+                "url": href,
+                "artCode": f"QA_{code}_{dt_str}_{abs(hash(href)) % 100000}",
+            }
+        )
+    return hits
+
+
 def _fetch_notice_body(art_code: str, timeout: float = 8.0) -> str:
     """Backward-compatible single-art body fetch helper (used by unit tests)."""
     return _fetch_notice_body_eastmoney(art_code, timeout=timeout)
@@ -800,6 +887,21 @@ def fetch_risk_notices_for_date(
                 except Exception as exc:
                     had_body_failure = True
                     logger.warning("Failed to fetch candidate bodies for %s: %s", code, exc)
+
+    # Also scan recent 14-day 互动易/董秘问答 (Sina dongmiqa) for concept denials not in official notices
+    with ThreadPoolExecutor(max_workers=min(8, len(unique_codes))) as pool:
+        qa_futs = {
+            pool.submit(_fetch_stock_dongmi_qa, code, begin_date, trade_date, timeout): code
+            for code in unique_codes
+        }
+        for fut in as_completed(qa_futs):
+            code = qa_futs[fut]
+            try:
+                qa_hits = fut.result()
+                if qa_hits:
+                    risks_by_code[code].extend(qa_hits)
+            except Exception as exc:
+                logger.warning("Failed to fetch 互动易 Q&A for %s: %s", code, exc)
 
     with _cache_lock:
         body_cache, day_cache = _load_cache_unlocked(data_dir)

@@ -11,6 +11,7 @@ from pipeline.src.risk_notices import (
     extract_body_clarification_excerpts,
     extract_body_delisting_excerpts,
     is_abnormal_or_risk_notice,
+    is_qa_clarification,
 )
 
 
@@ -181,6 +182,18 @@ class RiskNoticesTests(unittest.TestCase):
         # Delisting threshold sentence must not also trigger concept clarification
         self.assertEqual(extract_body_clarification_excerpts(qinghai_text), [])
 
+    def test_dongmi_qa_clarification_matching_and_exclusions(self) -> None:
+        self.assertIsNotNone(
+            is_qa_clarification("海洋王：不涉及光刻机光源相关业务 未开展相关技术研发")
+        )
+        self.assertIsNotNone(
+            is_qa_clarification("东信和平：目前未形成后量子密码领域相关收入")
+        )
+        # Routine replies and investor questions must NOT match
+        self.assertIsNone(is_qa_clarification("海洋王：照明产品广泛应用于多类工业场景"))
+        self.assertIsNone(is_qa_clarification("冰山冷热：截至2026年12月10日股东人数为131637户"))
+        self.assertIsNone(is_qa_clarification("投资者提问：请问公司是否不涉及光刻机业务？"))
+
     def test_attach_risk_notices_with_mocked_eastmoney_and_cache(self) -> None:
         fake_list = [
             {
@@ -215,6 +228,7 @@ class RiskNoticesTests(unittest.TestCase):
                     "pipeline.src.risk_notices._fetch_stock_candidate_bodies",
                     return_value=({"AN3": fake_body}, False),
                 ) as m_body,
+                patch("pipeline.src.risk_notices._fetch_stock_dongmi_qa", return_value=[]),
             ):
                 out1 = attach_risk_notices_to_stocks(stocks, "2026-12-14", data_dir)
                 self.assertEqual(len(out1[0]["riskNotices"]), 1)  # 5th & 4th collapsed to latest 1

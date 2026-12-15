@@ -47,11 +47,12 @@ def render_wecom_text_chunks(
     review_page_url: str = "",
     drop_threshold_pct: float = DEFAULT_DROP_THRESHOLD_PCT,
     session_label: str = "",
+    summary_note: str = "",
     max_bytes: int = 1850,
 ) -> List[str]:
     """
     Render WeCom self-built app `text` message(s) compatible with personal WeChat plugin (微工作台).
-    Shows strictly: stock name (clickable -> Tonghuashun), pctChg, and the 2 tags only.
+    Shows strictly: stock name (clickable -> Tonghuashun), pctChg, and the 2 tags + 4-quarter dots.
     Automatically splits messages under WeCom's 2048-byte UTF-8 text limit.
     """
     thr = format_threshold_pct(drop_threshold_pct)
@@ -63,11 +64,11 @@ def render_wecom_text_chunks(
     label_suffix = f" {session_label}" if session_label else ""
     has_financials = any(bool(s.get("quarterDots")) for s in shown_stocks)
     legend_line = "\n近4季单季净利(新→旧)：🟢盈增 🟡盈降 🔴亏损" if has_financials else ""
-    header = (
-        f"【超跌主板 {trade_date}{label_suffix}】\n"
-        f"主板跌幅>{thr}% 共 {total} 只（连跌 {streak_cnt} · 一字跌停 {one_line_cnt}）"
-        f"{legend_line}"
-    )
+    if summary_note:
+        count_line = f"精选 {total} 只（连跌 {streak_cnt} · 一字跌停 {one_line_cnt}）\n条件：{summary_note}"
+    else:
+        count_line = f"主板跌幅>{thr}% 共 {total} 只（连跌 {streak_cnt} · 一字跌停 {one_line_cnt}）"
+    header = f"【超跌主板 {trade_date}{label_suffix}】\n{count_line}{legend_line}"
     footer_lines: List[str] = []
     if omitted_count > 0:
         footer_lines.append(f"…其余 {omitted_count} 只请点击下方复盘网页查看")
@@ -76,8 +77,12 @@ def render_wecom_text_chunks(
     footer = "\n".join(footer_lines)
 
     if total == 0:
-        empty_prefix = "当前盘中" if session_label == "尾盘实时" else "今日收盘"
-        body = f"{header}\n\n{empty_prefix}无跌幅大于 {thr}% 的 A 股主板个股"
+        if summary_note:
+            empty_msg = "当前盘中无符合尾盘精选条件的 A 股主板个股"
+        else:
+            empty_prefix = "当前盘中" if session_label in ("尾盘实时", "尾盘精选") else "今日收盘"
+            empty_msg = f"{empty_prefix}无跌幅大于 {thr}% 的 A 股主板个股"
+        body = f"{header}\n\n{empty_msg}"
         return [f"{body}\n\n{footer}".strip()] if footer else [body]
 
     stock_lines: List[str] = []
@@ -125,7 +130,7 @@ def render_wecom_text_chunks(
         if total_parts > 1 and idx == 1:
             prefix = (
                 f"【超跌主板 {trade_date}{label_suffix} (1/{total_parts})】\n"
-                f"主板跌幅>{thr}% 共 {total} 只（连跌 {streak_cnt} · 一字跌停 {one_line_cnt}）"
+                f"{count_line}"
                 f"{legend_line}"
             )
         parts = [prefix, "", "\n".join(lines)]
@@ -188,6 +193,7 @@ def send_wechat_notifications(
     trade_date: str,
     stocks: Sequence[Mapping[str, object]],
     session_label: str = "",
+    summary_note: str = "",
 ) -> List[str]:
     """Send formatted screening report via WeCom self-built app."""
     if not (config.wecom_corp_id and config.wecom_agent_id and config.wecom_secret):
@@ -200,6 +206,7 @@ def send_wechat_notifications(
         review_page_url=config.review_page_url,
         drop_threshold_pct=config.drop_threshold_pct,
         session_label=session_label,
+        summary_note=summary_note,
     )
     send_wecom_app(
         corp_id=config.wecom_corp_id,

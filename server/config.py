@@ -66,7 +66,7 @@ class ServerConfig:
             wecom_to_user=os.environ.get("WECOM_TO_USER", "@all").strip() or "@all",
             wecom_callback_token=os.environ.get("WECOM_CALLBACK_TOKEN", "").strip(),
             wecom_encoding_aes_key=os.environ.get("WECOM_ENCODING_AES_KEY", "").strip(),
-            intraday_push_hour=int(os.environ.get("INTRADAY_PUSH_HOUR", "-1")),
+            intraday_push_hour=int(os.environ.get("INTRADAY_PUSH_HOUR", "14")),
             intraday_push_minute=int(os.environ.get("INTRADAY_PUSH_MINUTE", "30")),
             daily_push_hour=int(os.environ.get("DAILY_PUSH_HOUR", "15")),
             daily_push_minute=int(os.environ.get("DAILY_PUSH_MINUTE", "5")),

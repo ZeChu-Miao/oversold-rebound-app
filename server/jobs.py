@@ -13,6 +13,7 @@ from pipeline.src.financials import (
     sync_financials,
 )
 from pipeline.src.providers import BaostockProvider
+from pipeline.src.risk_notices import attach_risk_notices_to_stocks
 from pipeline.src.screener import screen_date_range, screen_single_day
 from pipeline.src.snapshot_provider import fetch_today_oversold_snapshot
 from pipeline.src.storage import (
@@ -65,6 +66,33 @@ def _save_push_state(data_dir: Path, state: Dict[str, str]) -> None:
     )
 
 
+def filter_intraday_curated_stocks(
+    stocks: List[Dict[str, object]],
+    trade_date: str,
+    data_dir: Path,
+) -> List[Dict[str, object]]:
+    """
+    14:30 curated intraday selection:
+    - Latest announced single quarter is profitable with positive YoY growth (status == 'growth', 🟢)
+    - No risk/clarification notices in the last 14 days
+    - Keeps one-line limit-down stocks (not excluded)
+    """
+    growth_candidates = [
+        s
+        for s in stocks
+        if isinstance(s.get("latestQuarter"), dict)
+        and s["latestQuarter"].get("status") == "growth"  # type: ignore[union-attr]
+    ]
+    if not growth_candidates:
+        return []
+    enriched = attach_risk_notices_to_stocks(
+        growth_candidates,
+        trade_date=trade_date,
+        data_dir=data_dir,
+    )
+    return [s for s in enriched if not (s.get("riskNotices") or [])]
+
+
 def run_fast_daily_snapshot_and_push(
     config: ServerConfig,
     send_push: bool = True,
@@ -74,8 +102,8 @@ def run_fast_daily_snapshot_and_push(
 ) -> Dict[str, object]:
     """
     Fast snapshot & push job (~1-3 seconds):
-    - push_slot="intraday" (14:30): live pre-close snapshot push ("尾盘实时")
-    - push_slot="close" (15:05): final post-close snapshot push ("收盘")
+    - push_slot="intraday" (14:30): curated pre-close push ("尾盘精选": latest-quarter growth + no risk/clarification)
+    - push_slot="close" (15:05): full post-close snapshot push ("收盘": all Main Board >7%)
     Each slot is deduplicated independently per trading date so 14:30 and 15:05 both send cleanly.
     """
     with _job_lock:
@@ -112,7 +140,7 @@ def run_fast_daily_snapshot_and_push(
                 "status": "kept_existing_historical_date",
                 "tradeDate": actual_date,
                 "pushSlot": push_slot,
-                "sessionLabel": "尾盘实时" if push_slot == "intraday" else "收盘",
+                "sessionLabel": "尾盘精选" if push_slot == "intraday" else "收盘",
                 "pushThresholdPct": push_threshold,
                 "storageFloorPct": storage_floor,
                 "stockCount": len(push_records),
@@ -140,10 +168,20 @@ def run_fast_daily_snapshot_and_push(
         )
 
         # Daily WeChat push always uses the fixed default push_threshold (7%).
-        push_records = filter_day_for_threshold(merged, actual_date, push_threshold)
+        raw_push_records = filter_day_for_threshold(merged, actual_date, push_threshold)
         quarters_map = load_financials_store(config.data_dir).get("quarters") or {}
-        push_records = attach_financials_to_stocks(push_records, quarters_map, actual_date)
-        session_label = "尾盘实时" if push_slot == "intraday" else "收盘"
+        raw_push_records = attach_financials_to_stocks(raw_push_records, quarters_map, actual_date)
+
+        summary_note = ""
+        if push_slot == "intraday":
+            session_label = "尾盘精选"
+            push_records = filter_intraday_curated_stocks(raw_push_records, actual_date, config.data_dir)
+            thr_text = f"{round(abs(push_threshold), 2):g}"
+            summary_note = f"最新单季盈增 + 无近14天风险/澄清（盘中>{thr_text}% 共 {len(raw_push_records)} 只）"
+        else:
+            session_label = "收盘"
+            push_records = raw_push_records
+
         slot_date_key = f"lastPushedDate_{push_slot}"
         slot_at_key = f"lastPushedAt_{push_slot}"
 
@@ -156,6 +194,7 @@ def run_fast_daily_snapshot_and_push(
                     actual_date,
                     push_records,
                     session_label=session_label,
+                    summary_note=summary_note,
                 )
                 if pushed_channels:
                     push_state[slot_date_key] = actual_date
@@ -175,7 +214,8 @@ def run_fast_daily_snapshot_and_push(
             "sessionLabel": session_label,
             "pushThresholdPct": push_threshold,
             "storageFloorPct": storage_floor,
-            "stockCount": len(push_records),
+            "stockCount": len(raw_push_records),
+            "pushedCount": len(push_records),
             "storedCount": len(merged[actual_date]),
             "totalTradingDays": len(manifest["tradingDates"]),
             "pushedChannels": pushed_channels,

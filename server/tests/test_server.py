@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import base64
+import json
 import struct
 import tempfile
 import unittest
@@ -11,6 +12,7 @@ from unittest.mock import patch
 from cryptography.hazmat.primitives.ciphers import Cipher, algorithms, modes
 from fastapi.testclient import TestClient
 
+from pipeline.src.financials import financials_path
 from pipeline.src.screener import DailyBar
 from pipeline.src.storage import write_published_dataset
 from server.app import create_app
@@ -119,19 +121,53 @@ class FastDailySnapshotJobTests(unittest.TestCase):
             )
             cfg = make_test_config(data_dir)
             today_bars = [
+                # Growth + one-line limit down + clean -> MUST be kept in 14:30 curated push!
                 DailyBar(day_0, "000002", "SZ", "万科A", 6.84, 6.84, 6.84, 6.84, 7.60, -10.0),
+                # Growth + has risk notice -> MUST be excluded from 14:30 curated push, kept in 15:05 close push!
                 DailyBar(day_0, "600519", "SH", "贵州茅台", 1500.0, 1510.0, 1380.0, 1390.0, 1520.0, -8.55),
+                # Loss latest quarter + clean -> excluded from 14:30 curated push, kept in 15:05 close push!
+                DailyBar(day_0, "002786", "SZ", "银宝山新", 7.80, 7.80, 7.10, 7.10, 7.89, -10.01),
                 # Between -5% and -7%: stored for webpage switching (>5%), NOT pushed in default >7% WeChat alert
                 DailyBar(day_0, "600036", "SH", "招商银行", 40.0, 40.0, 37.5, 37.6, 40.0, -6.0),
                 # ST stock must be excluded
                 DailyBar(day_0, "600180", "SH", "*ST瑞茂", 4.5, 4.5, 4.5, 4.5, 5.0, -10.0),
             ]
+            financials_path(data_dir).write_text(
+                json.dumps(
+                    {
+                        "quarters": {
+                            "000002": [
+                                {"reportDate": "2026-09-30", "period": "26Q3", "noticeDate": "2026-10-28", "netProfit": 5e7, "yoyPct": 25.0, "status": "growth"},
+                            ],
+                            "600519": [
+                                {"reportDate": "2026-09-30", "period": "26Q3", "noticeDate": "2026-10-28", "netProfit": 1e9, "yoyPct": 15.0, "status": "growth"},
+                            ],
+                            "002786": [
+                                {"reportDate": "2026-09-30", "period": "26Q3", "noticeDate": "2026-10-28", "netProfit": -3e7, "yoyPct": -200.0, "status": "loss"},
+                            ],
+                        }
+                    }
+                ),
+                encoding="utf-8",
+            )
 
             with (
                 patch("server.jobs.fetch_today_oversold_snapshot", return_value=(day_0, today_bars)),
+                patch(
+                    "server.jobs.attach_risk_notices_to_stocks",
+                    side_effect=lambda stocks, trade_date, data_dir: [
+                        {
+                            **s,
+                            "riskNotices": [{"category": "概念澄清", "level": "clarify", "date": trade_date, "title": "澄清"}]
+                            if s["code"] == "600519"
+                            else [],
+                        }
+                        for s in stocks
+                    ],
+                ),
                 patch("server.notifier.send_wecom_app", return_value=[{"errcode": 0}]) as mock_push,
             ):
-                # 14:30 intraday slot sends with "尾盘实时"
+                # 14:30 intraday curated slot sends ONLY growth + clean (including one-line limit down!)
                 res_intraday = run_fast_daily_snapshot_and_push(
                     cfg,
                     send_push=True,
@@ -140,12 +176,20 @@ class FastDailySnapshotJobTests(unittest.TestCase):
                     push_slot="intraday",
                 )
                 self.assertEqual(res_intraday["status"], "ok")
-                self.assertEqual(res_intraday["sessionLabel"], "尾盘实时")
+                self.assertEqual(res_intraday["sessionLabel"], "尾盘精选")
+                self.assertEqual(res_intraday["stockCount"], 3)   # all >7%
+                self.assertEqual(res_intraday["pushedCount"], 1)  # only 000002 qualified!
                 self.assertEqual(res_intraday["pushedChannels"], ["wecom_app"])
                 self.assertEqual(mock_push.call_count, 1)
-                self.assertIn("尾盘实时", "\n".join(mock_push.call_args.kwargs["messages"]))
+                intraday_msg = "\n".join(mock_push.call_args.kwargs["messages"])
+                self.assertIn("尾盘精选", intraday_msg)
+                self.assertIn("最新单季盈增 + 无近14天风险/澄清", intraday_msg)
+                self.assertIn("万科A", intraday_msg)
+                self.assertIn("[一字跌停]", intraday_msg)
+                self.assertNotIn("贵州茅台", intraday_msg)
+                self.assertNotIn("银宝山新", intraday_msg)
 
-                # 15:05 close slot ALSO sends on the same day with "收盘" (not blocked by 14:30!)
+                # 15:05 close slot ALSO sends on the same day with FULL >7% list (not blocked by 14:30!)
                 res1 = run_fast_daily_snapshot_and_push(
                     cfg,
                     send_push=True,
@@ -154,8 +198,9 @@ class FastDailySnapshotJobTests(unittest.TestCase):
                     push_slot="close",
                 )
                 self.assertEqual(res1["status"], "ok")
-                self.assertEqual(res1["stockCount"], 2)  # pushed > 7% count
-                self.assertEqual(res1["storedCount"], 3)  # stored > 5% count
+                self.assertEqual(res1["stockCount"], 3)    # all >7%
+                self.assertEqual(res1["pushedCount"], 3)   # close sends full list
+                self.assertEqual(res1["storedCount"], 4)   # stored > 5% count
                 self.assertEqual(res1["pushedChannels"], ["wecom_app"])
                 self.assertEqual(mock_push.call_count, 2)
 
@@ -164,6 +209,8 @@ class FastDailySnapshotJobTests(unittest.TestCase):
                 self.assertIn("收盘", joined)
                 self.assertIn("[连续3天]", joined)
                 self.assertIn("[一字跌停]", joined)
+                self.assertIn("贵州茅台", joined)
+                self.assertIn("银宝山新", joined)
                 self.assertNotIn("招商银行", joined)
                 self.assertNotIn("*ST瑞茂", joined)
 
@@ -387,10 +434,11 @@ class FastApiEndpointTests(unittest.TestCase):
             )
             self.assertEqual(bad.status_code, 403)
 
-    def test_default_scheduler_disables_intraday_push(self) -> None:
+    def test_default_scheduler_enables_curated_intraday_and_close_push(self) -> None:
         with patch.dict("os.environ", {}, clear=True):
             cfg = ServerConfig.from_env()
-            self.assertEqual(cfg.intraday_push_hour, -1)
+            self.assertEqual(cfg.intraday_push_hour, 14)
+            self.assertEqual(cfg.intraday_push_minute, 30)
             self.assertEqual(cfg.daily_push_hour, 15)
             self.assertEqual(cfg.daily_push_minute, 5)
 
@@ -400,7 +448,7 @@ class FastApiEndpointTests(unittest.TestCase):
             def fake_add_job(self_sched, *args, **kwargs):
                 registered_ids.append(kwargs.get("id"))
 
-            cfg = make_test_config(Path(tmp), enable_scheduler=True, intraday_push_hour=-1)
+            cfg = make_test_config(Path(tmp), enable_scheduler=True, intraday_push_hour=14)
             with (
                 patch("server.app.BackgroundScheduler.add_job", autospec=True, side_effect=fake_add_job),
                 patch("server.app.BackgroundScheduler.start", autospec=True),
@@ -409,8 +457,23 @@ class FastApiEndpointTests(unittest.TestCase):
                 with TestClient(create_app(cfg)):
                     pass
 
-            self.assertNotIn("daily_intraday_push", registered_ids)
-            self.assertEqual(registered_ids, ["daily_close_push", "daily_evening_recheck"])
+            self.assertEqual(
+                registered_ids,
+                ["daily_intraday_push", "daily_close_push", "daily_evening_recheck"],
+            )
+
+        # Empty curated push still renders a concise 0-stock notice
+        empty_chunks = render_wecom_text_chunks(
+            "2026-12-15",
+            [],
+            review_page_url="http://123.206.213.35:8080/?token=abc",
+            session_label="尾盘精选",
+            summary_note="最新单季盈增 + 无近14天风险/澄清（盘中>7% 共 15 只）",
+        )
+        self.assertEqual(len(empty_chunks), 1)
+        self.assertIn("尾盘精选", empty_chunks[0])
+        self.assertIn("精选 0 只", empty_chunks[0])
+        self.assertIn("无符合尾盘精选条件", empty_chunks[0])
 
 
 if __name__ == "__main__":

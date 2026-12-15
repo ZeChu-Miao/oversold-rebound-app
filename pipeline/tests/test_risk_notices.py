@@ -51,9 +51,36 @@ class RiskNoticesTests(unittest.TestCase):
             ),
             ("立案违规", "high"),
         )
+        self.assertEqual(
+            classify_title_risk(
+                "科森科技:关于公司及相关责任人收到江苏证监局行政监管措施决定书的公告",
+                ["其他"],
+            ),
+            ("立案违规", "high"),
+        )
+        self.assertEqual(
+            classify_title_risk(
+                "华达科技:关于持股5%以上股东股份被动出售的预披露公告",
+                ["股东/实际控制人股份减持"],
+            ),
+            ("减持/利空", "high"),
+        )
+        self.assertEqual(
+            classify_title_risk(
+                "亚泰集团:关于与重整投资人签署《重整投资协议》暨预重整进展的公告",
+                ["其他"],
+            ),
+            ("减持/利空", "high"),
+        )
         self.assertTrue(is_abnormal_or_risk_notice("厦门港务关于股价异动的公告"))
         self.assertFalse(is_abnormal_or_risk_notice("关于股票交易异常波动征询函的回函"))
         # False positives must return None
+        self.assertIsNone(
+            classify_title_risk(
+                "金石资源:关于拟参与乌兰察布市白乃庙铜业有限责任公司破产重整意向投资人公开招募的公告",
+                ["其他"],
+            )
+        )
         self.assertIsNone(
             classify_title_risk("厦门港务:关于签订募集资金三方监管协议的公告", ["签订协议"])
         )
@@ -123,6 +150,10 @@ class RiskNoticesTests(unittest.TestCase):
             "参股公司处于初创阶段，尚未实际开展经营业务，无明确目标客户。",
             "公司无开展人工智能相关业务的计划，与股东未签订任何框架性合作协议。",
             "未来36个月内，股东不存在通过上市公司借壳上市的计划或安排。",
+            "截至目前，公司没有销售国产GPU芯片的收入。",
+            "目前公司抗量子密码芯片相关研发处于预研阶段，尚未实现产品化。",
+            "截至目前，公司SOFC相关业务未签署正式采购订单，市场传闻内容与公司实际业务不符。",
+            "公司的主营业务为影视业务与毛纺织业务，无AI短剧相关业务。",
         ]
         for text in general_cases:
             self.assertTrue(extract_body_clarification_excerpts(text), f"Should match: {text}")
@@ -134,6 +165,8 @@ class RiskNoticesTests(unittest.TestCase):
         截至本公告披露日，股东已累计增持992,400股，占公司总股本比例为0.031%。
         公司控股股东累计质押12,631万股，占公司总股本的21.52%。
         公司近期关注到市场对国产算力基础设施建设概念的讨论较多，公司的主营业务涵盖计算机信息系统集成，毛利率为12.52%。
+        经公司自查，公司未发现可能对公司股票交易价格产生较大影响的需澄清或回应的媒体报道或市场传闻，公司未涉及其他市场热点概念。
+        未发现对公司股票交易价格可能产生重大影响的媒体报道或者市场传闻，亦未涉及市场热点概念。
         """
         self.assertEqual(extract_body_clarification_excerpts(non_clarify), [])
 

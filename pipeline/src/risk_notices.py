@@ -76,10 +76,10 @@ CLARIFICATION_BODY_PATTERNS: Tuple[re.Pattern[str], ...] = (
     ),
     # Skeleton 1b: Metric + low-magnitude predicate (0..14 chars apart, excluding unrelated boilerplate)
     re.compile(rf"{_METRIC_NOUN}.{{0,14}}{_LOW_MAGNITUDE}"),
-    # Skeleton 2a: Revenue / order / scale negation (allows business modifiers between verb and noun)
+    # Skeleton 2a: Revenue / order / scale / commercialization negation (allows business modifiers between verb and noun)
     re.compile(
-        r"(?:尚未|暂未|目前未|至今未|并未|并无|没有|暂无|无|未)(?:实际|正式|直接)?(?:产生|形成|实现|取得|获得).{0,22}(?:收入|营收|销售|订单|利润|规模)"
-        r"|(?:无|暂无|没有).{0,8}(?:在手订单|相关订单|相关收入|明确目标客户)"
+        r"(?:尚未|暂未|目前未|至今未|并未|并无|没有|暂无|无|未)(?:实际|正式|直接)?(?:产生|形成|实现|取得|获得|销售).{0,22}(?:收入|营收|销售|订单|利润|规模|产品化|商业化|量产)"
+        r"|(?:无|暂无|没有).{0,16}(?:在手订单|相关订单|相关收入|相关业务|直接业务|明确目标客户)"
     ),
     # Skeleton 2b: Business / activity / capability / cooperation negation
     re.compile(
@@ -87,16 +87,17 @@ CLARIFICATION_BODY_PATTERNS: Tuple[re.Pattern[str], ...] = (
         r"|(?:不涉及|未涉及|不包含).{1,24}(?:业务|领域|概念|产品|合作|研发|生产|芯片|算力|机器人|人工智能|光刻|量子|重组)"
         r"|非公司主营业务|不属于公司主营业务|与公司主营业务无(?:直接)?关联"
         r"|不具备.{0,14}(?:能力|技术|资质)|(?:没有|暂无|并无|无).{0,14}(?:技术|研发人员).{0,8}储备"
-        r"|(?:不存在|未签订|未签署|尚未签订|尚未签署|暂未达成|未达成|无).{0,14}(?:合作协议|框架(?:性)?合作协议|框架协议|战略合作|直接合作|业务合作)"
+        r"|(?:不存在|未签订|未签署|尚未签订|尚未签署|暂未达成|未达成|无).{0,14}(?:合作协议|框架(?:性)?合作协议|框架协议|战略合作|直接合作|业务合作|采购订单|正式订单|订单|合同)"
         r"|(?:暂未|尚未|不存在).{0,10}合作(?!伙伴)"
     ),
     # Skeleton 3: Capital operation / asset injection / backdoor negation
     re.compile(
         r"(?:无|并无|没有|暂无|不存在).{0,18}(?:资产注入|注入.{0,8}资产|借壳上市|重组上市|改变.{0,8}主营业务)"
     ),
-    # Skeleton 4: Explicit clarification / rumor response reference
+    # Skeleton 4: Explicit clarification / rumor denial reference
     re.compile(
         r"(?:进行了|作出|发布).{0,6}澄清说明|针对市场(?:关注|传闻)|市场传言[，,]公司"
+        r"|(?:市场传闻|媒体报道|传闻|报道).{0,14}(?:不符|不实)"
     ),
 )
 
@@ -109,6 +110,7 @@ BODY_DELISTING_RISK_RE = re.compile(
 
 BOILERPLATE_SKIP_PATTERNS: Tuple[re.Pattern[str], ...] = (
     re.compile(r"未发现.{0,22}(?:需要澄清|媒体报道|市场传闻|公共传媒)"),
+    re.compile(r"(?:亦|也)?未涉及.{0,6}市场热点概念"),
     re.compile(r"不存在.{0,24}应披露而未披露"),
     re.compile(r"没有任何根据.{0,26}应予?以披露而未披露"),
     re.compile(r"不存在.{0,14}(?:虚假记载|违反.{0,6}公平信息披露|买卖公司股票|需要更正|需更正)"),
@@ -192,6 +194,7 @@ def classify_title_risk(title: str, columns: Sequence[str] = ()) -> Optional[Tup
             "立案告知书",
             "立案调查",
             "行政处罚",
+            "行政监管措施",
             "市场禁入",
             "违法违规",
             "监管函",
@@ -246,6 +249,9 @@ def classify_title_risk(title: str, columns: Sequence[str] = ()) -> Optional[Tup
             "减持时间届满",
             "减持期限届满",
             "误操作",
+            "拟参与",
+            "意向投资人招募",
+            "意向投资人公开招募",
         )
     )
     if not is_reduction_false_positive and any(
@@ -256,6 +262,8 @@ def classify_title_risk(title: str, columns: Sequence[str] = ()) -> Optional[Tup
             "减持预披露",
             "拟减持",
             "预减持",
+            "被动减持",
+            "被动出售",
             "破产重整",
             "申请重整",
             "预重整",

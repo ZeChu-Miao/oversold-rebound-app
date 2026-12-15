@@ -60,36 +60,65 @@ CATEGORY_PRIORITY: Dict[str, int] = {
     "概念澄清": 7,
 }
 
-# Substantive cooling / denial patterns inside abnormal-trading / risk-warning body text
+# 5 Universal Semantic Skeletons for Abnormal-Trading / Risk-Warning Body Text
+# Skeleton 1: Low-magnitude / low-impact business metric (e.g. 占比极小/占比较低/贡献极低/金额不足1000万/不构成重大影响)
+_METRIC_NOUN = r"(?:收入|营收|金额|规模|订单|占比|比例|比重|贡献|影响)"
+_LOW_MAGNITUDE = (
+    r"(?:极小|较小|很小|极低|较低|很低|不高|极其有限|非常有限|有限(?!公司|责任|合伙)|微弱|为零"
+    r"|(?:不足|不到|不超过|低于)\s*\d+(?:\.\d+)?\s*(?:万元|亿元|%|‰))"
+)
+
 CLARIFICATION_BODY_PATTERNS: Tuple[re.Pattern[str], ...] = (
+    # Skeleton 1a: Impact negation
     re.compile(
-        r"(?:不构成|未构成|不会对公司.{0,14}产生)重大影响"
-        r"|对公司.{0,14}(?:影响较小|无重大影响|贡献极其有限|贡献有限|不构成重大影响)"
+        r"(?:不构成|未构成|不会.{0,14}产生)重大影响"
+        r"|对公司.{0,14}(?:影响较小|无重大影响|贡献(?:极其|非常)?有限(?!公司|责任|合伙)|贡献(?:极低|较低|较小|微弱)|不构成重大影响)"
     ),
+    # Skeleton 1b: Metric + low-magnitude predicate (0..14 chars apart, excluding unrelated boilerplate)
+    re.compile(rf"{_METRIC_NOUN}.{{0,14}}{_LOW_MAGNITUDE}"),
+    # Skeleton 2a: Revenue / order / scale negation (allows business modifiers between verb and noun)
     re.compile(
-        r"业务规模较小|占比较小|占比极小|占比很低|占比不足|比重极低|比重较小|金额极小"
-        r"|占.{0,16}(?:比例|比重)(?:极小|较小|很小|很低|较低|极低|不足|不超过)"
-        r"|(?:业务|产品|订单|收入).{0,10}(?:规模较小|金额极小|金额较小|占比极小|占比较小|比重极低)"
+        r"(?:尚未|暂未|目前未|至今未|并未|并无|没有|暂无|无|未)(?:实际|正式|直接)?(?:产生|形成|实现|取得|获得).{0,22}(?:收入|营收|销售|订单|利润|规模)"
+        r"|(?:无|暂无|没有).{0,8}(?:在手订单|相关订单|相关收入|明确目标客户)"
     ),
+    # Skeleton 2b: Business / activity / capability / cooperation negation
     re.compile(
-        r"(?:未|尚未|暂未|没有|无)(?:产生|形成|实现).{0,20}(?:收入|营收|规模)"
-        r"|暂无相关收入|没有相关收入|收入为零"
+        r"(?:尚未|暂未|目前未|至今未|并未|并无|没有|暂无|无|未)(?:实际|直接)?(?:开展|从事|布局).{0,18}(?:业务|研发|生产|制造|计划)"
+        r"|(?:不涉及|未涉及|不包含).{1,24}(?:业务|领域|概念|产品|合作|研发|生产|芯片|算力|机器人|人工智能|光刻|量子|重组)"
+        r"|非公司主营业务|不属于公司主营业务|与公司主营业务无(?:直接)?关联"
+        r"|不具备.{0,14}(?:能力|技术|资质)|(?:没有|暂无|并无|无).{0,14}(?:技术|研发人员).{0,8}储备"
+        r"|(?:不存在|未签订|未签署|尚未签订|尚未签署|暂未达成|未达成|无).{0,14}(?:合作协议|框架(?:性)?合作协议|框架协议|战略合作|直接合作|业务合作)"
+        r"|(?:暂未|尚未|不存在).{0,10}合作(?!伙伴)"
     ),
+    # Skeleton 3: Capital operation / asset injection / backdoor negation
     re.compile(
-        r"非公司主营业务|不属于公司主营业务|无直接业务|无相关业务"
-        r"|未开展.{0,10}业务|尚未开展.{0,10}业务|暂未.{0,10}合作|尚未.{0,10}合作|不存在.{0,8}合作"
+        r"(?:无|并无|没有|暂无|不存在).{0,18}(?:资产注入|注入.{0,8}资产|借壳上市|重组上市|改变.{0,8}主营业务)"
     ),
+    # Skeleton 4: Explicit clarification / rumor response reference
     re.compile(
-        r"(?:不涉及|未涉及).{1,24}(?:业务|领域|概念|产品|合作|研发|生产|芯片|算力|机器人|重组)"
+        r"(?:进行了|作出|发布).{0,6}澄清说明|针对市场(?:关注|传闻)|市场传言[，,]公司"
     ),
 )
 
+# Skeleton 5: Hard risk buried inside risk-warning / abnormal-trading notice body
+BODY_DELISTING_RISK_RE = re.compile(
+    r"(?:股票)?(?:将|可能|存在).{0,8}被实施退市风险警示"
+    r"|面临.{0,8}(?:终止上市|退市风险)"
+    r"|存在.{0,8}终止上市.{0,4}风险"
+)
+
 BOILERPLATE_SKIP_PATTERNS: Tuple[re.Pattern[str], ...] = (
-    re.compile(r"未发现.{0,20}(?:需要澄清|媒体报道|市场传闻)"),
-    re.compile(r"不存在.{0,20}应披露而未披露"),
+    re.compile(r"未发现.{0,22}(?:需要澄清|媒体报道|市场传闻|公共传媒)"),
+    re.compile(r"不存在.{0,24}应披露而未披露"),
+    re.compile(r"没有任何根据.{0,26}应予?以披露而未披露"),
+    re.compile(r"不存在.{0,14}(?:虚假记载|违反.{0,6}公平信息披露|买卖公司股票|需要更正|需更正)"),
+    re.compile(r"前期披露的信息(?:不存在|未发现)需要更正"),
     re.compile(r"不构成.{0,10}(?:关联交易|重大资产重组|重组上市)"),
-    re.compile(r"不涉及.{0,10}(?:重大资产重组|控股股东变更|实际控制人变更|控制权变更)"),
-    re.compile(r"本次.{0,16}不会对公司.{0,12}(?:正常生产经营|持续经营|财务状况)产生重大影响"),
+    re.compile(r"不涉及.{0,10}(?:重大资产重组|控股股东变更|实际控制人变更|控制权变更|行政处罚)"),
+    re.compile(r"不会导致公司合并报表范围发生变更"),
+    re.compile(r"不会对公司.{0,16}(?:正常生产经营|持续经营|财务状况|生产经营活动)产生重大影响"),
+    re.compile(r"(?:累计增持|增持公司股份|股份回购|回购股份|累计质押|解除质押|补充质押)"),
+    re.compile(r"(?:公司|本公告).{0,10}(?:不存在|没有)虚假记载"),
 )
 
 TRAILING_DISCLAIMER_RE = re.compile(
@@ -166,6 +195,7 @@ def classify_title_risk(title: str, columns: Sequence[str] = ()) -> Optional[Tup
             "市场禁入",
             "违法违规",
             "监管函",
+            "监管工作函",
             "警示函",
             "纪律处分",
             "公开谴责",
@@ -245,7 +275,9 @@ def is_abnormal_or_risk_notice(title: str) -> bool:
     t = title or ""
     if "终止上市" in t or "退市" in t:
         return False
-    return ("异常波动" in t or "风险提示" in t) and "询证函" not in t
+    if any(skip in t for skip in ("询证函", "征询函", "回函")):
+        return False
+    return "异常波动" in t or "风险提示" in t or "股价异动" in t
 
 
 def _normalize_notice_text(raw_text: str) -> str:
@@ -281,10 +313,41 @@ def _normalize_notice_text(raw_text: str) -> str:
     return "\n".join(cleaned_paras)
 
 
+def extract_body_delisting_excerpts(raw_text: str, max_excerpts: int = 1) -> List[str]:
+    """
+    Skeleton 5: Detect explicit delisting risk warnings buried inside general
+    risk-warning / abnormal-trading announcement bodies (e.g. annual revenue < 300M *ST warning).
+    """
+    normalized = _normalize_notice_text(raw_text)
+    if not normalized:
+        return []
+
+    excerpts: List[str] = []
+    for para in normalized.split("\n"):
+        for sent in re.split(r"(?<=[。！？])", para):
+            sent = sent.strip()
+            if len(sent) < 14:
+                continue
+            if any(k in sent for k in ("撤销退市风险警示", "撤消退市风险警示", "不涉及退市")):
+                continue
+            if not BODY_DELISTING_RISK_RE.search(sent):
+                continue
+            snippet = TRAILING_DISCLAIMER_RE.sub("", sent).strip()
+            snippet = re.sub(r"^\d+[、.．]\s*", "", snippet)
+            if len(snippet) > 180:
+                snippet = snippet[:177].rstrip("，,、；;") + "..."
+            if not snippet.endswith(("。", "！", "?", "？", "...")):
+                snippet += "。"
+            excerpts.append(snippet)
+            if len(excerpts) >= max_excerpts:
+                return excerpts
+    return excerpts
+
+
 def extract_body_clarification_excerpts(raw_text: str, max_excerpts: int = 2) -> List[str]:
     """
     Scan an abnormal-trading / risk-warning announcement body for substantive concept
-    clarification or cooling-off statements, returning deduplicated verbatim excerpts.
+    clarification or cooling-off statements using 4 universal semantic skeletons.
     """
     normalized = _normalize_notice_text(raw_text)
     if not normalized:
@@ -301,6 +364,9 @@ def extract_body_clarification_excerpts(raw_text: str, max_excerpts: int = 2) ->
                 continue
             if any(bp.search(sent) for bp in BOILERPLATE_SKIP_PATTERNS):
                 continue
+            # Avoid duplicating delisting-threshold sentences (e.g. 营收不足3亿元将被实施退市风险警示)
+            if BODY_DELISTING_RISK_RE.search(sent):
+                continue
             if not any(pat.search(sent) for pat in CLARIFICATION_BODY_PATTERNS):
                 continue
 
@@ -314,8 +380,8 @@ def extract_body_clarification_excerpts(raw_text: str, max_excerpts: int = 2) ->
                     snippet = f"{prev}{sent}"
 
             snippet = TRAILING_DISCLAIMER_RE.sub("", snippet).strip()
-            # Remove leading numbering like "3." or "3、"
-            snippet = re.sub(r"^\d+[、.．]\s*", "", snippet)
+            # Remove leading numbering like "3." or "3、" or bullet "•"
+            snippet = re.sub(r"^(?:[●•·?]\s*)?(?:\d+[、.．]\s*)?", "", snippet)
             if len(snippet) > 180:
                 snippet = snippet[:177].rstrip("，,、；;") + "..."
             if not snippet.endswith(("。", "！", "?", "？", "...")):
@@ -704,7 +770,7 @@ def fetch_risk_notices_for_date(
             if uncached:
                 to_fetch_by_code[code] = uncached
 
-    fetched_excerpts: Dict[str, List[str]] = {}
+    fetched_parsed: Dict[str, Dict[str, List[str]]] = {}
     had_body_failure = False
     if to_fetch_by_code:
         with ThreadPoolExecutor(max_workers=min(5, len(to_fetch_by_code))) as pool:
@@ -719,20 +785,37 @@ def fetch_risk_notices_for_date(
                     if failed:
                         had_body_failure = True
                     for art, raw_body in bodies_map.items():
-                        fetched_excerpts[art] = extract_body_clarification_excerpts(raw_body)
+                        fetched_parsed[art] = {
+                            "excerpts": extract_body_clarification_excerpts(raw_body),
+                            "delistingExcerpts": extract_body_delisting_excerpts(raw_body),
+                        }
                 except Exception as exc:
                     had_body_failure = True
                     logger.warning("Failed to fetch candidate bodies for %s: %s", code, exc)
 
     with _cache_lock:
         body_cache, day_cache = _load_cache_unlocked(data_dir)
-        for art, excerpts in fetched_excerpts.items():
-            body_cache[art] = {"excerpts": excerpts}
+        for art, parsed in fetched_parsed.items():
+            body_cache[art] = parsed
 
         for code, cand_list in body_candidates.items():
             for cand in cand_list:
                 art = str(cand["artCode"])
-                excerpts = (body_cache.get(art) or {}).get("excerpts") or []
+                cached_entry = body_cache.get(art) or {}
+                delisting_excerpts = cached_entry.get("delistingExcerpts") or []
+                if delisting_excerpts:
+                    risks_by_code[code].append(
+                        {
+                            "category": "退市风险",
+                            "level": "high",
+                            "date": str(cand["date"]),
+                            "title": str(cand["title"]),
+                            "excerpt": " ".join(delisting_excerpts),
+                            "url": notice_detail_url(code, art),
+                            "artCode": art,
+                        }
+                    )
+                excerpts = cached_entry.get("excerpts") or []
                 if excerpts:
                     risks_by_code[code].append(
                         {

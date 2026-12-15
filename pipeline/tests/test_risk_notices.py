@@ -9,6 +9,8 @@ from pipeline.src.risk_notices import (
     attach_risk_notices_to_stocks,
     classify_title_risk,
     extract_body_clarification_excerpts,
+    extract_body_delisting_excerpts,
+    is_abnormal_or_risk_notice,
 )
 
 
@@ -42,6 +44,15 @@ class RiskNoticesTests(unittest.TestCase):
             classify_title_risk("某公司:控股股东减持股份计划公告", ["减持"]),
             ("减持/利空", "high"),
         )
+        self.assertEqual(
+            classify_title_risk(
+                "关于上海全筑控股集团股份有限公司有关股价波动事项的监管工作函",
+                ["上交所股票监管工作函"],
+            ),
+            ("立案违规", "high"),
+        )
+        self.assertTrue(is_abnormal_or_risk_notice("厦门港务关于股价异动的公告"))
+        self.assertFalse(is_abnormal_or_risk_notice("关于股票交易异常波动征询函的回函"))
         # False positives must return None
         self.assertIsNone(
             classify_title_risk("厦门港务:关于签订募集资金三方监管协议的公告", ["签订协议"])
@@ -104,6 +115,38 @@ class RiskNoticesTests(unittest.TestCase):
         self.assertEqual(len(dongxin_excerpts), 2)
         self.assertIn("尚未产生后量子密码领域相关收入", dongxin_excerpts[0])
         self.assertIn("比例不足1‰", dongxin_excerpts[1])
+
+        # Universal skeleton coverage: low contribution / low ratio / no business / no injection / no cooperation
+        general_cases = [
+            "相关业务正处于市场推广初期，对公司营业收入及利润贡献极低。",
+            "2025年度电子化学品材料业务占主营业务收入比例为4.41%，占比较低。",
+            "参股公司处于初创阶段，尚未实际开展经营业务，无明确目标客户。",
+            "公司无开展人工智能相关业务的计划，与股东未签订任何框架性合作协议。",
+            "未来36个月内，股东不存在通过上市公司借壳上市的计划或安排。",
+        ]
+        for text in general_cases:
+            self.assertTrue(extract_body_clarification_excerpts(text), f"Should match: {text}")
+
+        # Must NOT false-positive on company suffix 有限公司, routine earnings recap, or buyback/pledge
+        non_clarify = """
+        长虹美菱股份有限公司董事会2026年12月8日。
+        2026年前三季度，公司实现营业收入227.68亿元，同比下降10.34%；实现净利润844万元，同比下降98.27%。
+        截至本公告披露日，股东已累计增持992,400股，占公司总股本比例为0.031%。
+        公司控股股东累计质押12,631万股，占公司总股本的21.52%。
+        公司近期关注到市场对国产算力基础设施建设概念的讨论较多，公司的主营业务涵盖计算机信息系统集成，毛利率为12.52%。
+        """
+        self.assertEqual(extract_body_clarification_excerpts(non_clarify), [])
+
+        # Skeleton 5: delisting risk warning buried inside risk-warning notice body
+        qinghai_text = (
+            "2026年1-9月，公司实现营业收入12,245.48万元，净利润为-5,877.90万元。"
+            "如公司2026年度经审计的营业收入不足3亿元且利润总额、扣非前后净利润孰低为负值，公司股票将被实施退市风险警示。"
+        )
+        delist_ex = extract_body_delisting_excerpts(qinghai_text)
+        self.assertEqual(len(delist_ex), 1)
+        self.assertIn("被实施退市风险警示", delist_ex[0])
+        # Delisting threshold sentence must not also trigger concept clarification
+        self.assertEqual(extract_body_clarification_excerpts(qinghai_text), [])
 
     def test_attach_risk_notices_with_mocked_eastmoney_and_cache(self) -> None:
         fake_list = [

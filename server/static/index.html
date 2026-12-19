@@ -1150,8 +1150,8 @@
       }
 
       listEl.innerHTML = items.map(s => {
-        const prefix = s.exchange === "SH" ? "sh" : "sz";
-        const url = `https://gu.qq.com/${prefix}${s.code}/gp`;
+        const market = s.exchange === "SH" ? "1" : "0";
+        const url = `https://wap.eastmoney.com/quote/stock/${market}.${s.code}.html`;
         const tags = [];
         if (s.consecutiveDropDays >= 2) tags.push(`<span class="tag tag-streak">连续${s.consecutiveDropDays}天</span>`);
         if (s.isOneLineLimitDown) tags.push(`<span class="tag tag-limit">一字跌停</span>`);

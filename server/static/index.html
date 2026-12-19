@@ -12,16 +12,16 @@
       --bg: #f3f5f8;
       --surface: #ffffff;
       --surface-translucent: rgba(255, 255, 255, 0.88);
-      --surface-soft: #f7f8fb;
+      --surface-soft: #f6f7fa;
       --text: #0f172a;
       --text-secondary: #475569;
       --muted: #8492a6;
       --hairline: rgba(15, 23, 42, 0.07);
-      --hairline-strong: rgba(15, 23, 42, 0.12);
+      --hairline-strong: rgba(15, 23, 42, 0.13);
       --shadow-card: 0 1px 2px rgba(15, 23, 42, 0.03), 0 0 0 1px rgba(15, 23, 42, 0.055);
+      --inner-highlight: none;
       --accent: #183153;
       --accent-fg: #ffffff;
-      --accent-soft: rgba(24, 49, 83, 0.07);
       --drop: #0c7c46;
       --rise: #be2626;
       --streak-bg: rgba(217, 119, 6, 0.10);
@@ -36,8 +36,11 @@
       --dot-growth: #16a34a;
       --dot-profit-down: #eab308;
       --dot-loss: #dc2626;
+      --bar-ring: rgba(15, 23, 42, 0.18);
       --banner-bg: rgba(37, 99, 235, 0.08);
       --banner-fg: #1d4ed8;
+      --skel-a: #e8ecf2;
+      --skel-b: #f3f5f8;
     }
 
     html[data-theme="dark"] {
@@ -52,14 +55,14 @@
       --hairline: rgba(255, 255, 255, 0.07);
       --hairline-strong: rgba(255, 255, 255, 0.14);
       --shadow-card: 0 0 0 1px rgba(255, 255, 255, 0.065);
+      --inner-highlight: inset 0 1px 0 rgba(255, 255, 255, 0.045);
       --accent: #e6edf5;
       --accent-fg: #0b0f17;
-      --accent-soft: rgba(230, 237, 245, 0.09);
       --drop: #34d399;
       --rise: #f87171;
-      --streak-bg: rgba(245, 158, 11, 0.16);
+      --streak-bg: rgba(245, 158, 11, 0.15);
       --streak-fg: #fbbf24;
-      --limit-bg: rgba(248, 113, 113, 0.16);
+      --limit-bg: rgba(248, 113, 113, 0.15);
       --limit-fg: #fca5a5;
       --risk-high-bg: rgba(248, 113, 113, 0.15);
       --risk-high-fg: #fca5a5;
@@ -69,8 +72,11 @@
       --dot-growth: #22c55e;
       --dot-profit-down: #facc15;
       --dot-loss: #f87171;
+      --bar-ring: rgba(255, 255, 255, 0.28);
       --banner-bg: rgba(96, 165, 250, 0.13);
       --banner-fg: #93c5fd;
+      --skel-a: #182130;
+      --skel-b: #212d40;
     }
 
     * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
@@ -81,7 +87,6 @@
       color: var(--text);
       font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", "Helvetica Neue", sans-serif;
       -webkit-font-smoothing: antialiased;
-      font-feature-settings: "tnum" on, "lnum" on;
     }
 
     .num { font-variant-numeric: tabular-nums; }
@@ -89,10 +94,10 @@
     .wrap {
       max-width: 640px;
       margin: 0 auto;
-      padding-bottom: calc(28px + env(safe-area-inset-bottom));
+      padding-bottom: calc(52px + env(safe-area-inset-bottom));
     }
 
-    /* Sticky frosted top chrome */
+    /* Sticky frosted top bar */
     .topbar {
       position: sticky;
       top: 0;
@@ -109,13 +114,6 @@
       align-items: center;
       gap: 8px;
       padding: 10px 14px 8px;
-    }
-
-    .brand {
-      display: flex;
-      align-items: center;
-      gap: 7px;
-      min-width: 0;
     }
 
     .title {
@@ -184,19 +182,17 @@
       justify-content: center;
       cursor: pointer;
       white-space: nowrap;
-      transition: opacity 0.15s ease, transform 0.1s ease;
+      transition: transform 0.1s ease, opacity 0.15s ease;
     }
-    .icon-btn:active { transform: scale(0.96); }
+    .icon-btn:active { transform: scale(0.95); }
     .icon-btn:disabled { opacity: 0.45; cursor: not-allowed; }
 
-    /* Compact date switcher integrated inside topbar */
     .date-row {
       display: flex;
       align-items: center;
       gap: 6px;
       padding: 0 14px 10px;
     }
-
     .step-btn {
       width: 30px;
       height: 30px;
@@ -219,10 +215,9 @@
       flex: 1;
       min-width: 0;
       height: 30px;
-      padding: 0 24px 0 11px;
+      padding: 0 22px 0 10px;
       font-size: 13px;
       font-weight: 600;
-      border-radius: 8px;
     }
 
     .latest-btn {
@@ -252,7 +247,7 @@
       border-bottom: 1px solid var(--hairline);
     }
 
-    /* Compact 2-row controls (replaces old 3-row header bloat) */
+    /* Compact controls */
     .controls {
       padding: 10px 14px 6px;
       display: flex;
@@ -291,29 +286,11 @@
       transition: background 0.15s ease, color 0.15s ease, transform 0.1s ease;
     }
     .chip:active { transform: scale(0.96); }
-    .chip .chip-count {
-      font-size: 11px;
-      font-weight: 600;
-      color: var(--muted);
-      font-variant-numeric: tabular-nums;
-    }
-    .chip.active {
-      background: var(--accent);
-      color: var(--accent-fg);
-      border-color: transparent;
-      font-weight: 600;
-    }
-    .chip.active .chip-count {
-      color: inherit;
-      opacity: 0.78;
-    }
+    .chip .chip-count { font-size: 10.5px; font-weight: 600; color: var(--muted); }
+    .chip.active { background: var(--accent); color: var(--accent-fg); border-color: transparent; font-weight: 600; }
+    .chip.active .chip-count { color: inherit; opacity: 0.78; }
 
-    .tool-row {
-      display: flex;
-      align-items: center;
-      gap: 6px;
-    }
-
+    .tool-row { display: flex; align-items: center; gap: 6px; }
     .search-box {
       flex: 1;
       min-width: 0;
@@ -354,7 +331,7 @@
     }
     .sort-btn:active { transform: scale(0.96); }
 
-    /* Clean single-surface cards */
+    /* Single-surface cards with subtle top inner highlight */
     .list {
       padding: 4px 14px 8px;
       display: flex;
@@ -365,7 +342,7 @@
     .card {
       background: var(--surface);
       border-radius: 14px;
-      box-shadow: var(--shadow-card);
+      box-shadow: var(--shadow-card), var(--inner-highlight);
       overflow: hidden;
     }
 
@@ -374,7 +351,7 @@
       justify-content: space-between;
       align-items: center;
       gap: 12px;
-      padding: 13px 14px 11px;
+      padding: 13px 14px 10px;
       text-decoration: none;
       color: inherit;
       transition: background 0.12s ease;
@@ -382,34 +359,18 @@
     .card-main:active { background: var(--surface-soft); }
 
     .card-left { min-width: 0; flex: 1; }
-
-    .stock-top {
-      display: flex;
-      align-items: baseline;
-      gap: 7px;
-      min-width: 0;
-    }
+    .stock-top { display: flex; align-items: baseline; gap: 7px; min-width: 0; }
     .stock-name {
       font-size: 15.5px;
       font-weight: 650;
-      letter-spacing: -0.01em;
+      letter-spacing: -0.015em;
       white-space: nowrap;
       overflow: hidden;
       text-overflow: ellipsis;
     }
-    .stock-meta {
-      font-size: 11.5px;
-      color: var(--muted);
-      white-space: nowrap;
-      letter-spacing: 0.01em;
-    }
+    .stock-meta { font-size: 11.5px; color: var(--muted); white-space: nowrap; }
 
-    .tags {
-      display: flex;
-      gap: 5px;
-      margin-top: 6px;
-      flex-wrap: wrap;
-    }
+    .tags { display: flex; gap: 5px; margin-top: 6px; flex-wrap: wrap; }
     .tag {
       font-size: 10.5px;
       font-weight: 600;
@@ -420,25 +381,24 @@
     .tag-streak { background: var(--streak-bg); color: var(--streak-fg); }
     .tag-limit { background: var(--limit-bg); color: var(--limit-fg); }
 
-    .card-right {
-      text-align: right;
-      flex-shrink: 0;
-    }
-    .pct {
-      font-size: 18px;
-      font-weight: 700;
-      color: var(--drop);
-      letter-spacing: -0.025em;
-      line-height: 1.15;
-    }
-    .close-hint {
-      font-size: 11px;
-      color: var(--muted);
-      margin-top: 3px;
-      white-space: nowrap;
-    }
+    .card-right { text-align: right; flex-shrink: 0; }
 
-    /* Hairline-separated sub-rows on the SAME clean card surface (no patchwork stripes) */
+    /* Split decimal pct styling */
+    .pct-wrap {
+      display: inline-flex;
+      align-items: baseline;
+      justify-content: flex-end;
+      color: var(--drop);
+      font-weight: 700;
+      letter-spacing: -0.03em;
+      line-height: 1.1;
+    }
+    .pct-int { font-size: 19px; }
+    .pct-dec { font-size: 13.5px; font-weight: 600; opacity: 0.88; }
+
+    .close-hint { font-size: 11px; color: var(--muted); margin-top: 3px; white-space: nowrap; }
+
+    /* Hairline sub-rows */
     .sub-row {
       margin: 0 14px;
       padding: 8px 0;
@@ -461,21 +421,8 @@
       font-size: 12px;
       color: var(--text-secondary);
     }
-
-    .sub-text {
-      white-space: nowrap;
-      overflow: hidden;
-      text-overflow: ellipsis;
-      min-width: 0;
-    }
-
-    .sub-toggle {
-      font-size: 11px;
-      color: var(--muted);
-      font-weight: 500;
-      white-space: nowrap;
-      flex-shrink: 0;
-    }
+    .sub-text { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+    .sub-toggle { font-size: 11px; color: var(--muted); font-weight: 500; white-space: nowrap; flex-shrink: 0; }
 
     .risk-pill {
       font-size: 10.5px;
@@ -489,31 +436,24 @@
     .risk-pill-high { background: var(--risk-high-bg); color: var(--risk-high-fg); }
     .risk-pill-clarify { background: var(--risk-clarify-bg); color: var(--risk-clarify-fg); }
 
+    /* Smooth animated drawer wrapper */
+    .drawer-anim {
+      display: grid;
+      grid-template-rows: 0fr;
+      transition: grid-template-rows 0.22s ease;
+    }
+    .drawer-anim.open { grid-template-rows: 1fr; }
+    .drawer-inner { overflow: hidden; }
+
     .risk-drawer {
-      display: none;
       margin: 0 14px;
-      padding: 4px 0 10px;
+      padding: 2px 0 10px;
       border-top: 1px dashed var(--hairline-strong);
     }
-    .risk-drawer.open { display: block; }
-
     .risk-item { padding: 7px 0; }
     .risk-item + .risk-item { border-top: 1px solid var(--hairline); }
-
-    .risk-item-head {
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-      gap: 8px;
-      margin-bottom: 4px;
-    }
-    .risk-item-meta {
-      display: flex;
-      align-items: center;
-      gap: 6px;
-      font-size: 11px;
-      color: var(--muted);
-    }
+    .risk-item-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 4px; }
+    .risk-item-meta { display: flex; align-items: center; gap: 6px; font-size: 11px; color: var(--muted); }
     .risk-link {
       font-size: 11.5px;
       color: var(--link);
@@ -536,42 +476,36 @@
       border-radius: 0 6px 6px 0;
       margin-bottom: 4px;
     }
-    .risk-title {
-      font-size: 12px;
-      color: var(--text-secondary);
-      line-height: 1.5;
-    }
-    .risk-title-muted {
-      font-size: 11px;
-      color: var(--muted);
-      line-height: 1.45;
-    }
+    .risk-title { font-size: 12px; color: var(--text-secondary); line-height: 1.5; }
+    .risk-title-muted { font-size: 11px; color: var(--muted); line-height: 1.45; }
 
-    /* Financial dots & summary */
-    .dots {
+    /* Capsule financial bars (summary row) + crisp dots (drawer details) */
+    .fin-bars {
       display: inline-flex;
       align-items: center;
-      gap: 3.5px;
+      gap: 2.5px;
       flex-shrink: 0;
     }
-    .dot {
-      width: 6.5px;
-      height: 6.5px;
-      border-radius: 50%;
+    .fin-bar-seg {
+      width: 12px;
+      height: 4.5px;
+      border-radius: 2px;
       display: inline-block;
     }
+    .fin-bar-seg:first-child {
+      box-shadow: 0 0 0 1px var(--bar-ring);
+    }
+
+    .dot { width: 6.5px; height: 6.5px; border-radius: 50%; display: inline-block; }
     .dot-growth { background: var(--dot-growth); }
     .dot-profit_down { background: var(--dot-profit-down); }
     .dot-loss { background: var(--dot-loss); }
 
     .fin-drawer {
-      display: none;
       margin: 0 14px;
       padding: 8px 0 12px;
       border-top: 1px dashed var(--hairline-strong);
     }
-    .fin-drawer.open { display: block; }
-
     .fin-cum-row {
       display: flex;
       justify-content: space-between;
@@ -583,13 +517,7 @@
       border-radius: 8px;
       font-size: 12px;
     }
-    .fin-cum-left {
-      display: inline-flex;
-      align-items: center;
-      gap: 6px;
-      font-weight: 600;
-      color: var(--text);
-    }
+    .fin-cum-left { display: inline-flex; align-items: center; gap: 6px; font-weight: 600; color: var(--text); }
     .fin-cum-tag {
       font-size: 10px;
       font-weight: 500;
@@ -599,54 +527,81 @@
       border-radius: 4px;
       line-height: 1.45;
     }
-    .fin-cum-right {
-      display: inline-flex;
-      align-items: center;
-      gap: 10px;
-    }
+    .fin-cum-right { display: inline-flex; align-items: center; gap: 10px; }
     .fin-cum-profit { font-weight: 600; color: var(--text); }
 
-    .fin-table {
-      width: 100%;
-      border-collapse: collapse;
-      font-size: 12px;
-    }
-    .fin-table th {
-      text-align: left;
-      font-weight: 500;
-      color: var(--muted);
-      padding: 3px 0 5px;
-      font-size: 11px;
-    }
+    .fin-table { width: 100%; border-collapse: collapse; font-size: 12px; }
+    .fin-table th { text-align: left; font-weight: 500; color: var(--muted); padding: 3px 0 5px; font-size: 11px; }
     .fin-table th.r, .fin-table td.r { text-align: right; }
-    .fin-table td {
-      padding: 5px 0;
-      border-top: 1px solid var(--hairline);
-      color: var(--text-secondary);
-    }
+    .fin-table td { padding: 5px 0; border-top: 1px solid var(--hairline); color: var(--text-secondary); }
     .fin-table td.profit { color: var(--text); font-weight: 500; }
     .yoy-pos { color: var(--rise); font-weight: 600; }
     .yoy-neg { color: var(--drop); font-weight: 600; }
+    .fin-footnote { margin-top: 7px; font-size: 10.5px; color: var(--muted); display: flex; justify-content: space-between; }
 
-    .fin-footnote {
-      margin-top: 7px;
-      font-size: 10.5px;
-      color: var(--muted);
+    /* Loading skeleton */
+    @keyframes shimmer {
+      0% { background-position: -200% 0; }
+      100% { background-position: 200% 0; }
+    }
+    .skel-card {
+      background: var(--surface);
+      border-radius: 14px;
+      box-shadow: var(--shadow-card);
+      padding: 14px;
       display: flex;
-      justify-content: space-between;
+      flex-direction: column;
+      gap: 10px;
+    }
+    .skel-line {
+      height: 12px;
+      border-radius: 6px;
+      background: linear-gradient(90deg, var(--skel-a) 25%, var(--skel-b) 50%, var(--skel-a) 75%);
+      background-size: 200% 100%;
+      animation: shimmer 1.2s ease-in-out infinite;
     }
 
-    .empty {
+    /* Footer & Back-to-top */
+    .list-footer {
       text-align: center;
-      padding: 56px 16px;
+      font-size: 11px;
       color: var(--muted);
-      font-size: 13.5px;
+      padding: 14px 16px 4px;
     }
+
+    .to-top {
+      position: fixed;
+      right: 16px;
+      bottom: calc(20px + env(safe-area-inset-bottom));
+      z-index: 25;
+      height: 36px;
+      padding: 0 12px;
+      border-radius: 999px;
+      border: 1px solid var(--hairline-strong);
+      background: var(--surface-translucent);
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+      color: var(--text);
+      font-size: 11.5px;
+      font-weight: 600;
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      box-shadow: 0 4px 16px rgba(0, 0, 0, 0.18);
+      cursor: pointer;
+      opacity: 0;
+      pointer-events: none;
+      transform: translateY(10px);
+      transition: opacity 0.2s ease, transform 0.2s ease;
+    }
+    .to-top.show { opacity: 1; pointer-events: auto; transform: translateY(0); }
+
+    .empty { text-align: center; padding: 56px 16px; color: var(--muted); font-size: 13.5px; }
 
     .toast {
       position: fixed;
       left: 50%;
-      bottom: calc(20px + env(safe-area-inset-bottom));
+      bottom: calc(24px + env(safe-area-inset-bottom));
       transform: translateX(-50%);
       background: rgba(15, 23, 42, 0.90);
       color: #fff;
@@ -658,17 +613,19 @@
       white-space: nowrap;
     }
 
-    /* Notice reader bottom sheet */
+    /* Animated notice modal bottom sheet */
     .modal-mask {
       position: fixed;
       inset: 0;
       z-index: 60;
-      background: rgba(2, 6, 23, 0.52);
-      display: none;
+      background: rgba(2, 6, 23, 0);
+      display: flex;
       align-items: flex-end;
       justify-content: center;
+      pointer-events: none;
+      transition: background 0.22s ease;
     }
-    .modal-mask.open { display: flex; }
+    .modal-mask.open { background: rgba(2, 6, 23, 0.54); pointer-events: auto; }
 
     .modal-sheet {
       width: 100%;
@@ -679,109 +636,30 @@
       display: flex;
       flex-direction: column;
       overflow: hidden;
-      box-shadow: 0 -10px 36px rgba(0, 0, 0, 0.25);
+      box-shadow: 0 -10px 36px rgba(0, 0, 0, 0.28);
+      transform: translateY(100%);
+      transition: transform 0.26s cubic-bezier(0.22, 1, 0.36, 1);
     }
-    .modal-grab {
-      width: 36px;
-      height: 4px;
-      border-radius: 999px;
-      background: var(--hairline-strong);
-      margin: 8px auto 2px;
-      flex-shrink: 0;
-    }
-    .modal-head {
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-      gap: 10px;
-      padding: 8px 16px 12px;
-      border-bottom: 1px solid var(--hairline);
-      flex-shrink: 0;
-    }
-    .modal-head-meta {
-      display: flex;
-      align-items: center;
-      gap: 6px;
-      font-size: 12px;
-      color: var(--muted);
-      min-width: 0;
-      white-space: nowrap;
-      overflow: hidden;
-      text-overflow: ellipsis;
-    }
-    .modal-close {
-      border: 1px solid var(--hairline);
-      background: var(--surface-soft);
-      color: var(--text-secondary);
-      border-radius: 8px;
-      padding: 5px 11px;
-      font-size: 12px;
-      font-weight: 600;
-      cursor: pointer;
-      flex-shrink: 0;
-    }
-    .modal-body {
-      flex: 1;
-      overflow-y: auto;
-      -webkit-overflow-scrolling: touch;
-      padding: 16px 18px 26px;
-    }
-    .modal-title {
-      font-size: 15.5px;
-      font-weight: 700;
-      line-height: 1.5;
-      color: var(--text);
-      margin: 0 0 14px;
-    }
-    .modal-para {
-      font-size: 13.5px;
-      line-height: 1.82;
-      color: var(--text-secondary);
-      margin: 0 0 11px;
-      word-break: break-word;
-    }
-    .modal-status {
-      padding: 36px 12px;
-      text-align: center;
-      font-size: 13px;
-      color: var(--muted);
-    }
-    .modal-note {
-      margin-top: 14px;
-      padding: 8px 10px;
-      border-radius: 8px;
-      background: var(--surface-soft);
-      color: var(--muted);
-      font-size: 12px;
-      line-height: 1.5;
-    }
-    .modal-foot {
-      padding: 10px 16px calc(10px + env(safe-area-inset-bottom));
-      border-top: 1px solid var(--hairline);
-      background: var(--surface-soft);
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-      gap: 8px;
-      flex-shrink: 0;
-      font-size: 11.5px;
-      color: var(--muted);
-    }
-    .modal-pdf-link {
-      color: var(--link);
-      text-decoration: none;
-      font-weight: 550;
-      white-space: nowrap;
-    }
+    .modal-mask.open .modal-sheet { transform: translateY(0); }
+
+    .modal-grab { width: 36px; height: 4px; border-radius: 999px; background: var(--hairline-strong); margin: 8px auto 2px; flex-shrink: 0; }
+    .modal-head { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 8px 16px 12px; border-bottom: 1px solid var(--hairline); flex-shrink: 0; }
+    .modal-head-meta { display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--muted); min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .modal-close { border: 1px solid var(--hairline); background: var(--surface-soft); color: var(--text-secondary); border-radius: 8px; padding: 5px 11px; font-size: 12px; font-weight: 600; cursor: pointer; flex-shrink: 0; }
+    .modal-body { flex: 1; overflow-y: auto; -webkit-overflow-scrolling: touch; padding: 16px 18px 26px; }
+    .modal-title { font-size: 15.5px; font-weight: 700; line-height: 1.5; color: var(--text); margin: 0 0 14px; }
+    .modal-para { font-size: 13.5px; line-height: 1.82; color: var(--text-secondary); margin: 0 0 11px; word-break: break-word; }
+    .modal-status { padding: 36px 12px; text-align: center; font-size: 13px; color: var(--muted); }
+    .modal-note { margin-top: 14px; padding: 8px 10px; border-radius: 8px; background: var(--surface-soft); color: var(--muted); font-size: 12px; line-height: 1.5; }
+    .modal-foot { padding: 10px 16px calc(10px + env(safe-area-inset-bottom)); border-top: 1px solid var(--hairline); background: var(--surface-soft); display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-shrink: 0; font-size: 11.5px; color: var(--muted); }
+    .modal-pdf-link { color: var(--link); text-decoration: none; font-weight: 550; white-space: nowrap; }
   </style>
 </head>
 <body>
   <div class="wrap">
     <div class="topbar">
       <div class="header-row">
-        <div class="brand">
-          <div class="title">超跌主板</div>
-        </div>
+        <div class="title">超跌主板</div>
         <div class="header-actions">
           <label class="select-pill" aria-label="临时切换跌幅阈值">
             <select id="thresholdSelect" onchange="onThresholdChange(this.value)">
@@ -834,8 +712,10 @@
     </div>
 
     <div id="list" class="list"></div>
+    <div id="listFooter" class="list-footer" style="display:none;"></div>
   </div>
 
+  <button id="toTopBtn" class="to-top" onclick="window.scrollTo({top: 0, behavior: 'smooth'})" aria-label="回到顶部">↑ 顶部</button>
   <div id="toast" class="toast"></div>
 
   <div id="noticeModal" class="modal-mask" onclick="onNoticeMaskClick(event)">
@@ -871,21 +751,10 @@
       if (meta) meta.setAttribute("content", theme === "dark" ? "#0b0f17" : "#f3f5f8");
     }
 
-    function updateChipFade() {
-      const row = document.getElementById("chipRow");
-      if (!row) return;
-      const hasMoreRight = row.scrollWidth - row.clientWidth - row.scrollLeft > 4;
-      row.classList.toggle("fade-right", hasMoreRight);
-    }
-
     function initTheme() {
       const saved = localStorage.getItem(THEME_KEY);
-      if (saved === "dark" || saved === "light") {
-        applyTheme(saved);
-      } else {
-        const prefersDark = window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches;
-        applyTheme(prefersDark ? "dark" : "light");
-      }
+      if (saved === "dark" || saved === "light") applyTheme(saved);
+      else applyTheme(window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light");
     }
 
     function toggleTheme() {
@@ -893,6 +762,12 @@
       const next = cur === "dark" ? "light" : "dark";
       localStorage.setItem(THEME_KEY, next);
       applyTheme(next);
+    }
+
+    function updateChipFade() {
+      const row = document.getElementById("chipRow");
+      if (!row) return;
+      row.classList.toggle("fade-right", row.scrollWidth - row.clientWidth - row.scrollLeft > 4);
     }
 
     let tradingDates = [];
@@ -910,7 +785,6 @@
     const noticeDetailCache = new Map();
 
     const WEEKDAYS = ["周日", "周一", "周二", "周三", "周四", "周五", "周六"];
-
     function weekdayLabel(iso) {
       const [y, m, d] = iso.split("-").map(Number);
       return WEEKDAYS[new Date(y, m - 1, d).getDay()];
@@ -925,15 +799,11 @@
       const el = document.getElementById("toast");
       el.textContent = msg;
       el.style.display = "block";
-      setTimeout(() => { el.style.display = "none"; }, 2400);
+      setTimeout(() => { el.style.display = "none"; }, 2200);
     }
 
     function escapeHtml(str) {
-      return String(str || "")
-        .replace(/&/g, "&amp;")
-        .replace(/</g, "&lt;")
-        .replace(/>/g, "&gt;")
-        .replace(/"/g, "&quot;");
+      return String(str || "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
     }
 
     function cleanNoticeTitle(title, stockName) {
@@ -950,15 +820,33 @@
       return `${num > 0 ? "+" : ""}${num.toFixed(1)}%`;
     }
 
+    function formatPctSplit(pct) {
+      const fixed = Number(pct).toFixed(2);
+      const dotIdx = fixed.indexOf(".");
+      return `<span class="pct-wrap num"><span class="pct-int">${fixed.slice(0, dotIdx)}</span><span class="pct-dec">${fixed.slice(dotIdx)}%</span></span>`;
+    }
+
+    function renderSkeleton() {
+      const listEl = document.getElementById("list");
+      listEl.innerHTML = [1, 2, 3, 4].map(() => `
+        <div class="skel-card">
+          <div style="display:flex;justify-content:space-between;align-items:center;">
+            <div class="skel-line" style="width:42%;height:15px;"></div>
+            <div class="skel-line" style="width:22%;height:18px;"></div>
+          </div>
+          <div class="skel-line" style="width:76%;"></div>
+        </div>
+      `).join("");
+      document.getElementById("listFooter").style.display = "none";
+    }
+
     function syncThresholdSelect() {
       const sel = document.getElementById("thresholdSelect");
       const valStr = String(activeThresholdPct);
       const customOpt = sel.querySelector('option[data-custom="1"]');
       if (customOpt) customOpt.remove();
-      const presets = ["5", "6", "7", "8", "9"];
-      if (presets.includes(valStr)) {
-        sel.value = valStr;
-      } else {
+      if (["5", "6", "7", "8", "9"].includes(valStr)) sel.value = valStr;
+      else {
         const opt = document.createElement("option");
         opt.value = valStr;
         opt.dataset.custom = "1";
@@ -996,6 +884,7 @@
     }
 
     async function loadManifest(keepDate = false) {
+      renderSkeleton();
       const res = await fetch(apiUrl(`/api/manifest?threshold=${encodeURIComponent(activeThresholdPct)}`));
       if (!res.ok) {
         document.getElementById("list").innerHTML = `<div class="empty">加载失败（HTTP ${res.status}）</div>`;
@@ -1019,16 +908,13 @@
       for (const d of tradingDates) {
         const opt = document.createElement("option");
         opt.value = d;
-        opt.textContent = `${d} ${weekdayLabel(d)} · ${dayCounts[d] ?? 0}只`;
+        opt.textContent = `${d.slice(5)} ${weekdayLabel(d)} · ${dayCounts[d] ?? 0}只 (${d.slice(0, 4)})`;
         select.appendChild(opt);
       }
 
       let targetDate = tradingDates[0];
-      if (keepDate && selectedDate && tradingDates.includes(selectedDate)) {
-        targetDate = selectedDate;
-      } else if (params.get("date") && tradingDates.includes(params.get("date"))) {
-        targetDate = params.get("date");
-      }
+      if (keepDate && selectedDate && tradingDates.includes(selectedDate)) targetDate = selectedDate;
+      else if (params.get("date") && tradingDates.includes(params.get("date"))) targetDate = params.get("date");
       await loadDay(targetDate);
     }
 
@@ -1044,6 +930,7 @@
       document.getElementById("latestBtn").style.display =
         tradingDates.length > 0 && dateStr !== tradingDates[0] ? "inline-flex" : "none";
       updateBanner();
+      renderSkeleton();
 
       const res = await fetch(apiUrl(`/api/days/${dateStr}?threshold=${encodeURIComponent(activeThresholdPct)}`));
       if (!res.ok) {
@@ -1061,10 +948,7 @@
     async function onThresholdChange(value) {
       let nextVal = activeThresholdPct;
       if (value === "custom") {
-        const input = window.prompt(
-          `输入临时筛选跌幅阈值（%），范围 ${minThresholdPct} ~ 20：`,
-          String(activeThresholdPct)
-        );
+        const input = window.prompt(`输入临时筛选跌幅阈值（%），范围 ${minThresholdPct} ~ 20：`, String(activeThresholdPct));
         if (input === null) { syncThresholdSelect(); return; }
         const parsed = Number(input.trim());
         if (!Number.isFinite(parsed) || parsed < minThresholdPct || parsed > 20) {
@@ -1073,9 +957,7 @@
           return;
         }
         nextVal = Math.round(parsed * 100) / 100;
-      } else {
-        nextVal = Number(value);
-      }
+      } else nextVal = Number(value);
       activeThresholdPct = nextVal;
       await loadManifest(true);
     }
@@ -1085,24 +967,13 @@
       const next = idx + delta;
       if (next >= 0 && next < tradingDates.length) loadDay(tradingDates[next]);
     }
-
-    function jumpLatest() {
-      if (tradingDates.length > 0) loadDay(tradingDates[0]);
-    }
-
+    function jumpLatest() { if (tradingDates.length > 0) loadDay(tradingDates[0]); }
     function setFilter(mode) {
       currentFilter = mode;
-      document.querySelectorAll(".chip").forEach(btn => {
-        btn.classList.toggle("active", btn.dataset.filter === mode);
-      });
+      document.querySelectorAll(".chip").forEach(btn => btn.classList.toggle("active", btn.dataset.filter === mode));
       renderList();
     }
-
-    function setFinFilter(mode) {
-      finFilter = mode;
-      renderList();
-    }
-
+    function setFinFilter(mode) { finFilter = mode; renderList(); }
     function cycleSort() {
       sortMode = sortMode === "DROP" ? "STREAK" : "DROP";
       document.getElementById("sortBtn").textContent = sortMode === "DROP" ? "跌幅 ↓" : "连跌 ↓";
@@ -1112,7 +983,13 @@
     function toggleRiskDrawer(code) {
       if (expandedRiskCodes.has(code)) expandedRiskCodes.delete(code);
       else expandedRiskCodes.add(code);
-      renderList();
+      const drawer = document.getElementById(`risk-drawer-${code}`);
+      const toggle = document.getElementById(`risk-toggle-${code}`);
+      if (drawer && toggle) {
+        const isOpen = expandedRiskCodes.has(code);
+        drawer.classList.toggle("open", isOpen);
+        toggle.textContent = isOpen ? "收起 ▴" : "详情 ▾";
+      }
     }
 
     function toggleQuarterDetail(code) {
@@ -1149,14 +1026,11 @@
       const isOpen = expandedRiskCodes.has(s.code);
 
       const itemsHtml = notices.map((n, idx) => {
-        const isHigh = n.level === "high";
-        const pillCls = isHigh ? "risk-pill-high" : "risk-pill-clarify";
-        const isEastmoneyNotice = typeof n.artCode === "string" && /^AN[0-9A-Za-z_]{6,40}$/.test(n.artCode);
-        const linkHtml = isEastmoneyNotice
+        const pillCls = n.level === "high" ? "risk-pill-high" : "risk-pill-clarify";
+        const isEM = typeof n.artCode === "string" && /^AN[0-9A-Za-z_]{6,40}$/.test(n.artCode);
+        const linkHtml = isEM
           ? `<button type="button" class="risk-link" onclick="openNoticeModal('${escapeHtml(s.code)}', ${idx})">原文 &rsaquo;</button>`
-          : (n.url
-              ? `<a class="risk-link" href="${escapeHtml(n.url)}" target="_blank" rel="noopener noreferrer" referrerpolicy="no-referrer">原文 &rsaquo;</a>`
-              : "");
+          : (n.url ? `<a class="risk-link" href="${escapeHtml(n.url)}" target="_blank" rel="noopener noreferrer" referrerpolicy="no-referrer">原文 &rsaquo;</a>` : "");
         const titleText = escapeHtml(cleanNoticeTitle(n.title, s.name));
         const bodyHtml = n.excerpt
           ? `<div class="risk-excerpt">${escapeHtml(n.excerpt)}</div><div class="risk-title-muted">${titleText}</div>`
@@ -1181,9 +1055,11 @@
             <span class="risk-pill ${hasHigh ? "risk-pill-high" : "risk-pill-clarify"}">${escapeHtml(cats.join(" · "))}</span>
             <span class="sub-text num">${escapeHtml(shortDate ? shortDate + " " + previewRaw : previewRaw)}</span>
           </div>
-          <span class="sub-toggle">${isOpen ? "收起 ▴" : "详情 ▾"}</span>
+          <span id="risk-toggle-${s.code}" class="sub-toggle">${isOpen ? "收起 ▴" : "详情 ▾"}</span>
         </div>
-        <div class="risk-drawer ${isOpen ? "open" : ""}">${itemsHtml}</div>
+        <div id="risk-drawer-${s.code}" class="drawer-anim ${isOpen ? "open" : ""}">
+          <div class="drawer-inner"><div class="risk-drawer">${itemsHtml}</div></div>
+        </div>
       `;
     }
 
@@ -1192,13 +1068,12 @@
       if (qs.length === 0) return "";
       const latest = s.latestQuarter || qs[0];
       const isOpen = expandedCodes.has(s.code);
-      const dotsHtml = qs.map(q => `<span class="dot dot-${q.status}" title="${q.period}"></span>`).join("");
+      const barsHtml = qs.map(q => `<span class="fin-bar-seg dot-${q.status}" title="${q.period}"></span>`).join("");
       const latestSummary = `${latest.period} 单季 ${latest.netProfitText} (${formatYoy(latest.yoyPct)})`;
 
       const cum = s.latestCumulative;
       let cumHtml = "";
       if (cum) {
-        const cYoyText = formatYoy(cum.yoyPct);
         const cYoyClass = cum.yoyPct === null || cum.yoyPct === undefined ? "" : (Number(cum.yoyPct) > 0 ? "yoy-pos" : "yoy-neg");
         cumHtml = `
           <div class="fin-cum-row">
@@ -1209,7 +1084,7 @@
             </span>
             <span class="fin-cum-right num">
               <span class="fin-cum-profit">${escapeHtml(cum.netProfitText)}</span>
-              <span class="${cYoyClass}">${cYoyText}</span>
+              <span class="${cYoyClass}">${formatYoy(cum.yoyPct)}</span>
             </span>
           </div>
         `;
@@ -1229,22 +1104,24 @@
       return `
         <div class="sub-row" onclick="toggleQuarterDetail('${s.code}')">
           <div class="sub-left">
-            <span class="dots">${dotsHtml}</span>
+            <span class="fin-bars">${barsHtml}</span>
             <span class="sub-text num">${latestSummary}</span>
           </div>
           <span id="fin-toggle-${s.code}" class="sub-toggle">${isOpen ? "收起 ▴" : "财报 ▾"}</span>
         </div>
-        <div id="fin-drawer-${s.code}" class="fin-drawer ${isOpen ? "open" : ""}">
-          ${cumHtml}
-          <table class="fin-table">
-            <thead>
-              <tr><th>单季度</th><th class="r">归母净利润</th><th class="r">同比</th></tr>
-            </thead>
-            <tbody>${rowsHtml}</tbody>
-          </table>
-          <div class="fin-footnote">
-            <span>绿盈增 · 黄盈降 · 红亏损（新→旧）</span>
-            <span class="num">截至 ${selectedDate}</span>
+        <div id="fin-drawer-${s.code}" class="drawer-anim ${isOpen ? "open" : ""}">
+          <div class="drawer-inner">
+            <div class="fin-drawer">
+              ${cumHtml}
+              <table class="fin-table">
+                <thead><tr><th>单季度</th><th class="r">归母净利润</th><th class="r">同比</th></tr></thead>
+                <tbody>${rowsHtml}</tbody>
+              </table>
+              <div class="fin-footnote">
+                <span>绿盈增 · 黄盈降 · 红亏损（新→旧）</span>
+                <span class="num">截至 ${selectedDate}</span>
+              </div>
+            </div>
           </div>
         </div>
       `;
@@ -1265,15 +1142,15 @@
       });
 
       items = items.slice().sort((a, b) => {
-        if (sortMode === "STREAK") {
-          return (b.consecutiveDropDays - a.consecutiveDropDays) || (a.pctChg - b.pctChg);
-        }
+        if (sortMode === "STREAK") return (b.consecutiveDropDays - a.consecutiveDropDays) || (a.pctChg - b.pctChg);
         return (a.pctChg - b.pctChg) || a.code.localeCompare(b.code);
       });
 
       const listEl = document.getElementById("list");
+      const footerEl = document.getElementById("listFooter");
       if (items.length === 0) {
         listEl.innerHTML = `<div class="empty">${currentStocks.length === 0 ? `当日无收盘跌幅 > ${activeThresholdPct}% 的主板个股` : "当前筛选条件下无匹配个股"}</div>`;
+        footerEl.style.display = "none";
         return;
       }
 
@@ -1293,7 +1170,7 @@
                 ${tags.length ? `<div class="tags">${tags.join("")}</div>` : ""}
               </div>
               <div class="card-right">
-                <div class="pct num">${Number(s.pctChg).toFixed(2)}%</div>
+                ${formatPctSplit(s.pctChg)}
                 <div class="close-hint num">收 ${Number(s.close).toFixed(2)} &rsaquo;</div>
               </div>
             </a>
@@ -1302,6 +1179,9 @@
           </div>
         `;
       }).join("");
+
+      footerEl.textContent = `已显示 ${items.length} / ${currentStocks.length} 只 · 业绩按公告日防未来函数匹配`;
+      footerEl.style.display = "block";
     }
 
     async function triggerToday() {
@@ -1322,14 +1202,8 @@
       }
     }
 
-    function onNoticeMaskClick(event) {
-      if (event.target && event.target.id === "noticeModal") closeNoticeModal();
-    }
-
-    function closeNoticeModal() {
-      document.getElementById("noticeModal").classList.remove("open");
-      document.body.style.overflow = "";
-    }
+    function onNoticeMaskClick(event) { if (event.target && event.target.id === "noticeModal") closeNoticeModal(); }
+    function closeNoticeModal() { document.getElementById("noticeModal").classList.remove("open"); document.body.style.overflow = ""; }
 
     function renderNoticeDetail(notice, stockName, detail) {
       const bodyEl = document.getElementById("noticeModalBody");
@@ -1337,25 +1211,16 @@
       const footNote = document.getElementById("noticeModalFootNote");
       const titleText = cleanNoticeTitle(detail.title || notice.title || "", stockName);
       const paras = detail.paragraphs || [];
-
-      if (detail.pdfUrl) {
-        pdfLink.href = detail.pdfUrl;
-        pdfLink.style.display = "inline";
-      } else {
-        pdfLink.style.display = "none";
-      }
+      if (detail.pdfUrl) { pdfLink.href = detail.pdfUrl; pdfLink.style.display = "inline"; }
+      else pdfLink.style.display = "none";
 
       if (paras.length === 0) {
-        const msg = detail.error || "暂未提取到纯文字正文，可点击右下角用浏览器打开官方 PDF。";
-        bodyEl.innerHTML = `<h3 id="noticeModalTitle" class="modal-title">${escapeHtml(titleText)}</h3><div class="modal-status">${escapeHtml(msg)}</div>`;
+        bodyEl.innerHTML = `<h3 id="noticeModalTitle" class="modal-title">${escapeHtml(titleText)}</h3><div class="modal-status">${escapeHtml(detail.error || "暂未提取到纯文字正文")}</div>`;
         footNote.textContent = "未能加载纯文字正文";
         return;
       }
-
       const parasHtml = paras.map(p => `<p class="modal-para">${escapeHtml(p)}</p>`).join("");
-      const truncatedNote = detail.truncated
-        ? `<div class="modal-note">公告共 ${Number(detail.pageCount || 0)} 页，此处展示前 5 页；如需完整版请点击右下角「浏览器打开 PDF」。</div>`
-        : "";
+      const truncatedNote = detail.truncated ? `<div class="modal-note">公告共 ${Number(detail.pageCount || 0)} 页，此处展示前 5 页；如需完整版请点击右下角「浏览器打开 PDF」。</div>` : "";
       bodyEl.innerHTML = `<h3 id="noticeModalTitle" class="modal-title">${escapeHtml(titleText)}</h3>${parasHtml}${truncatedNote}`;
       bodyEl.scrollTop = 0;
       footNote.textContent = "站内直读 · 无需离开微信";
@@ -1365,7 +1230,6 @@
       const stock = currentStocks.find(item => item.code === stockCode);
       const notice = stock && stock.riskNotices ? stock.riskNotices[noticeIdx] : null;
       if (!notice || !notice.artCode) return;
-
       const modal = document.getElementById("noticeModal");
       const metaEl = document.getElementById("noticeModalMeta");
       const bodyEl = document.getElementById("noticeModalBody");
@@ -1382,7 +1246,6 @@
         renderNoticeDetail(notice, stock.name, noticeDetailCache.get(notice.artCode));
         return;
       }
-
       bodyEl.innerHTML = `<h3 id="noticeModalTitle" class="modal-title">${escapeHtml(cleanNoticeTitle(notice.title, stock.name))}</h3><div class="modal-status">正在加载正文...</div>`;
       try {
         const res = await fetch(apiUrl(`/api/notices/${encodeURIComponent(notice.artCode)}?code=${encodeURIComponent(stock.code)}`));
@@ -1391,27 +1254,21 @@
         if ((detail.paragraphs || []).length > 0) noticeDetailCache.set(notice.artCode, detail);
         renderNoticeDetail(notice, stock.name, detail);
       } catch (e) {
-        renderNoticeDetail(notice, stock.name, {
-          title: notice.title,
-          paragraphs: [],
-          pdfUrl: notice.url || "",
-          error: "正文加载失败（" + e.message + "），可稍后重试或用浏览器打开 PDF。",
-        });
+        renderNoticeDetail(notice, stock.name, { title: notice.title, paragraphs: [], pdfUrl: notice.url || "", error: "正文加载失败（" + e.message + "）" });
       }
     }
 
-    document.addEventListener("keydown", e => {
-      if (e.key === "Escape") closeNoticeModal();
-    });
+    document.addEventListener("keydown", e => { if (e.key === "Escape") closeNoticeModal(); });
+    window.addEventListener("scroll", () => {
+      document.getElementById("toTopBtn").classList.toggle("show", window.scrollY > 480);
+    }, { passive: true });
 
     initTheme();
     const chipRowEl = document.getElementById("chipRow");
     if (chipRowEl) chipRowEl.addEventListener("scroll", updateChipFade, { passive: true });
     window.addEventListener("resize", updateChipFade);
     const urlThreshold = Number(params.get("threshold"));
-    if (Number.isFinite(urlThreshold) && urlThreshold >= 5 && urlThreshold <= 20) {
-      activeThresholdPct = urlThreshold;
-    }
+    if (Number.isFinite(urlThreshold) && urlThreshold >= 5 && urlThreshold <= 20) activeThresholdPct = urlThreshold;
     loadManifest(false);
   </script>
 </body>

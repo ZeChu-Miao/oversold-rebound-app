@@ -337,6 +337,8 @@ class FastApiEndpointTests(unittest.TestCase):
             self.assertIn('referrerpolicy="no-referrer"', page.text)
             self.assertIn("data-theme", page.text)
             self.assertIn("fin-bar-seg", page.text)
+            self.assertIn("https://gu.qq.com/", page.text)
+            self.assertNotIn("m.10jqka.com.cn", page.text)
             self.assertNotIn("新版预览", page.text)
 
             # Default manifest slices at >7%: 12-10 has 0 stocks, 12-11 has 1 stock

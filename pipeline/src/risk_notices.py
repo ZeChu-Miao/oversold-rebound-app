@@ -802,7 +802,10 @@ def _classify_highlight_sentence(sent: str) -> str:
     return ""
 
 
-def _build_structured_notice_view(paragraphs: Sequence[str]) -> Tuple[List[Dict[str, object]], List[Dict[str, str]]]:
+def _build_structured_notice_view(
+    paragraphs: Sequence[str],
+    title: str = "",
+) -> Tuple[List[Dict[str, object]], List[Dict[str, str]]]:
     """
     Annotate normalized notice paragraphs for visual scanning on mobile:
     - kind: 'heading' | 'muted' | 'body'
@@ -812,6 +815,7 @@ def _build_structured_notice_view(paragraphs: Sequence[str]) -> Tuple[List[Dict[
     blocks: List[Dict[str, object]] = []
     candidates: List[Tuple[int, int, str, str]] = []  # (priority, order, hl, cleaned_text)
     order = 0
+    norm_title = re.sub(r"[^\u4e00-\u9fff0-9A-Za-z]", "", title or "")
 
     for para in paragraphs:
         p = para.strip()
@@ -845,7 +849,10 @@ def _build_structured_notice_view(paragraphs: Sequence[str]) -> Tuple[List[Dict[
                 has_hl = True
                 clean_pt = TRAILING_DISCLAIMER_RE.sub("", sent).strip()
                 clean_pt = re.sub(r"^\d+[、.．]\s*", "", clean_pt).strip()
-                if len(clean_pt) >= 12:
+                norm_pt = re.sub(r"[^\u4e00-\u9fff0-9A-Za-z]", "", clean_pt)
+                is_title_dup = bool(norm_title and norm_pt and len(norm_pt) <= len(norm_title) + 4 and norm_pt in norm_title)
+                ends_cleanly = clean_pt.endswith(("。", "！", "？", "；", "）", ")", "%", "元", "股"))
+                if len(clean_pt) >= 12 and not is_title_dup and ends_cleanly:
                     if len(clean_pt) > 150:
                         clean_pt = clean_pt[:147].rstrip("，,、；;") + "..."
                     prio = 0 if hl == "high" else 1
@@ -921,7 +928,8 @@ def fetch_notice_detail(
     merged_raw = "\n".join(p for p in raw_pages if p.strip())
     normalized = _normalize_notice_text(merged_raw)
     paragraphs = [p.strip() for p in normalized.split("\n") if p.strip()]
-    blocks, key_points = _build_structured_notice_view(paragraphs)
+    notice_title = str(data.get("notice_title") or "").strip()
+    blocks, key_points = _build_structured_notice_view(paragraphs, title=notice_title)
 
     pdf_url = str(data.get("attach_url_web") or data.get("attach_url") or "").strip()
     if not pdf_url:

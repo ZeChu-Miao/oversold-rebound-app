@@ -3,6 +3,7 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <meta name="referrer" content="no-referrer" />
   <title>超跌主板 · 近1年复盘</title>
   <style>
     :root {
@@ -405,7 +406,7 @@
         const isHigh = n.level === "high";
         const pillCls = isHigh ? "risk-pill-high" : "risk-pill-clarify";
         const linkHtml = n.url
-          ? `<a class="risk-link" href="${escapeHtml(n.url)}" target="_blank" rel="noopener">原文 &rsaquo;</a>`
+          ? `<a class="risk-link" href="${escapeHtml(n.url)}" target="_blank" rel="noopener noreferrer" referrerpolicy="no-referrer">原文 &rsaquo;</a>`
           : "";
         const titleText = escapeHtml(cleanNoticeTitle(n.title, s.name));
         const bodyHtml = n.excerpt

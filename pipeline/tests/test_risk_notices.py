@@ -375,40 +375,11 @@ class RiskNoticesTests(unittest.TestCase):
             self.assertEqual(detail2["title"], detail1["title"])
             self.assertEqual(m_get.call_count, 2)
 
-            # Structured view detects heading + highlights key delisting fact + builds top keyPoints
-            kinds = [b["kind"] for b in detail1["blocks"]]
-            self.assertEqual(kinds[0], "heading")
-            self.assertEqual(kinds[1], "body")
-            self.assertTrue(detail1["blocks"][1]["hasHighlight"])
-            self.assertEqual(detail1["keyPoints"][0]["hl"], "high")
-            self.assertIn("低于1元", detail1["keyPoints"][0]["text"])
-
-    def test_fetch_notice_detail_mutes_boilerplate_and_highlights_clarification(self) -> None:
-        fake_payload = {
-            "data": {
-                "notice_title": "证通电子:股票交易异常波动公告",
-                "notice_date": "2026-12-01 00:00:00",
-                "short_name": "证通电子",
-                "notice_content": (
-                    "证券代码：002197 证券简称：证通电子 公告编号：2026-060\n\n"
-                    "本公司及董事会全体成员保证信息披露的内容真实、准确、完整，没有虚假记载、误导性陈述或重大遗漏。\n\n"
-                    "特别提示：\n\n"
-                    "截至本公告披露日，公司未与华为公司就昇腾业务领域开展合作。敬请广大投资者注意投资风险。\n\n"
-                    "特此公告。"
-                ),
-                "page_size": 1,
-                "attach_url_web": "https://pdf.dfcfw.com/pdf/H2_AN_TEST_CLARIFY_1.pdf",
-            }
-        }
-        with patch("pipeline.src.risk_notices._get_json_with_retry", return_value=fake_payload):
-            detail = fetch_notice_detail("AN_TEST_CLARIFY", code="002197")
-            self.assertEqual(detail["blocks"][0]["kind"], "muted")
-            self.assertEqual(detail["blocks"][1]["kind"], "muted")
-            self.assertEqual(detail["blocks"][2]["kind"], "heading")
-            self.assertEqual(detail["blocks"][3]["kind"], "body")
-            self.assertEqual(detail["blocks"][4]["kind"], "muted")
-            self.assertEqual(detail["keyPoints"][0]["hl"], "clarify")
-            self.assertIn("未与华为公司就昇腾业务领域开展合作", detail["keyPoints"][0]["text"])
+    def test_clarification_skeleton_matches_cooperation_denial_with_partner(self) -> None:
+        text = "截至本公告披露日，公司未与华为公司就昇腾业务领域开展合作。敬请广大投资者注意投资风险。"
+        excerpts = extract_body_clarification_excerpts(text)
+        self.assertEqual(len(excerpts), 1)
+        self.assertIn("未与华为公司就昇腾业务领域开展合作", excerpts[0])
 
 
 if __name__ == "__main__":

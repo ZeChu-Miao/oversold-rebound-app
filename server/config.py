@@ -34,6 +34,7 @@ class ServerConfig:
     daily_verify_minute: int
     baostock_workers: int
     enable_scheduler: bool
+    enable_close_push: bool = False
 
     @property
     def effective_storage_floor(self) -> float:
@@ -74,4 +75,5 @@ class ServerConfig:
             daily_verify_minute=int(os.environ.get("DAILY_VERIFY_MINUTE", "30")),
             baostock_workers=int(os.environ.get("BAOSTOCK_WORKERS", "8")),
             enable_scheduler=os.environ.get("ENABLE_SCHEDULER", "true").lower() != "false",
+            enable_close_push=os.environ.get("ENABLE_CLOSE_PUSH", "false").lower() == "true",
         )

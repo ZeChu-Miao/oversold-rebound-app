@@ -82,7 +82,7 @@ def create_app(config: Optional[ServerConfig] = None) -> FastAPI:
                 ),
                 kwargs={
                     "config": cfg,
-                    "send_push": True,
+                    "send_push": cfg.enable_close_push,
                     "force_push": False,
                     "push_slot": "close",
                 },
@@ -109,12 +109,18 @@ def create_app(config: Optional[ServerConfig] = None) -> FastAPI:
                 if cfg.intraday_push_hour >= 0
                 else "disabled"
             )
+            close_mode = (
+                f"push >{cfg.drop_threshold_pct:g}%"
+                if cfg.enable_close_push
+                else "silent"
+            )
             logger.info(
-                "Scheduler started (Asia/Shanghai): intraday %s, close %02d:%02d (>%g%%), verify %02d:%02d",
+                "Scheduler started (Asia/Shanghai): intraday %s (>%g%%), close %02d:%02d (%s), verify %02d:%02d",
                 intraday_desc,
+                cfg.drop_threshold_pct,
                 cfg.daily_push_hour,
                 cfg.daily_push_minute,
-                cfg.drop_threshold_pct,
+                close_mode,
                 cfg.daily_verify_hour,
                 cfg.daily_verify_minute,
             )

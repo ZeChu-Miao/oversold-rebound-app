@@ -434,19 +434,20 @@ class FastApiEndpointTests(unittest.TestCase):
             )
             self.assertEqual(bad.status_code, 403)
 
-    def test_default_scheduler_enables_curated_intraday_and_close_push(self) -> None:
+    def test_default_scheduler_enables_curated_intraday_and_silent_close_snapshot(self) -> None:
         with patch.dict("os.environ", {}, clear=True):
             cfg = ServerConfig.from_env()
             self.assertEqual(cfg.intraday_push_hour, 14)
             self.assertEqual(cfg.intraday_push_minute, 30)
             self.assertEqual(cfg.daily_push_hour, 15)
             self.assertEqual(cfg.daily_push_minute, 5)
+            self.assertFalse(cfg.enable_close_push)
 
         with tempfile.TemporaryDirectory() as tmp:
-            registered_ids = []
+            registered_jobs = {}
 
             def fake_add_job(self_sched, *args, **kwargs):
-                registered_ids.append(kwargs.get("id"))
+                registered_jobs[kwargs.get("id")] = kwargs.get("kwargs") or {}
 
             cfg = make_test_config(Path(tmp), enable_scheduler=True, intraday_push_hour=14)
             with (
@@ -458,9 +459,11 @@ class FastApiEndpointTests(unittest.TestCase):
                     pass
 
             self.assertEqual(
-                registered_ids,
+                list(registered_jobs.keys()),
                 ["daily_intraday_push", "daily_close_push", "daily_evening_recheck"],
             )
+            self.assertTrue(registered_jobs["daily_intraday_push"]["send_push"])
+            self.assertFalse(registered_jobs["daily_close_push"]["send_push"])
 
         # Empty curated push still renders a concise 0-stock notice
         empty_chunks = render_wecom_text_chunks(

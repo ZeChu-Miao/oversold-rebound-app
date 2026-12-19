@@ -7,383 +7,829 @@
   <title>超跌主板 · 近1年复盘</title>
   <style>
     :root {
-      --bg: #f5f7fa;
-      --card: #ffffff;
+      color-scheme: light;
+      --bg: #f3f5f8;
+      --surface: #ffffff;
+      --surface-translucent: rgba(255, 255, 255, 0.88);
+      --surface-soft: #f7f8fb;
       --text: #0f172a;
-      --muted: #64748b;
-      --border: #e2e8f0;
-      --primary: #1e3a5f;
-      --drop: #0e8a4e;
-      --rise: #c62828;
-      --streak-bg: #fff3e0;
-      --streak-fg: #c25e00;
-      --limit-bg: #ffebee;
-      --limit-fg: #c62828;
-      --banner-bg: #e8f0fe;
-      --banner-fg: #1a56db;
+      --text-secondary: #475569;
+      --muted: #8492a6;
+      --hairline: rgba(15, 23, 42, 0.07);
+      --hairline-strong: rgba(15, 23, 42, 0.12);
+      --shadow-card: 0 1px 2px rgba(15, 23, 42, 0.03), 0 0 0 1px rgba(15, 23, 42, 0.055);
+      --accent: #183153;
+      --accent-fg: #ffffff;
+      --accent-soft: rgba(24, 49, 83, 0.07);
+      --drop: #0c7c46;
+      --rise: #be2626;
+      --streak-bg: rgba(217, 119, 6, 0.10);
+      --streak-fg: #b45309;
+      --limit-bg: rgba(190, 38, 38, 0.09);
+      --limit-fg: #b91c1c;
+      --risk-high-bg: rgba(220, 38, 38, 0.09);
+      --risk-high-fg: #b91c1c;
+      --risk-clarify-bg: rgba(217, 119, 6, 0.11);
+      --risk-clarify-fg: #a16207;
+      --link: #2563eb;
       --dot-growth: #16a34a;
       --dot-profit-down: #eab308;
       --dot-loss: #dc2626;
+      --banner-bg: rgba(37, 99, 235, 0.08);
+      --banner-fg: #1d4ed8;
     }
-    * { box-sizing: border-box; }
+
+    html[data-theme="dark"] {
+      color-scheme: dark;
+      --bg: #0b0f17;
+      --surface: #131a26;
+      --surface-translucent: rgba(19, 26, 38, 0.88);
+      --surface-soft: #1a2333;
+      --text: #e6edf5;
+      --text-secondary: #b0bccd;
+      --muted: #768499;
+      --hairline: rgba(255, 255, 255, 0.07);
+      --hairline-strong: rgba(255, 255, 255, 0.14);
+      --shadow-card: 0 0 0 1px rgba(255, 255, 255, 0.065);
+      --accent: #e6edf5;
+      --accent-fg: #0b0f17;
+      --accent-soft: rgba(230, 237, 245, 0.09);
+      --drop: #34d399;
+      --rise: #f87171;
+      --streak-bg: rgba(245, 158, 11, 0.16);
+      --streak-fg: #fbbf24;
+      --limit-bg: rgba(248, 113, 113, 0.16);
+      --limit-fg: #fca5a5;
+      --risk-high-bg: rgba(248, 113, 113, 0.15);
+      --risk-high-fg: #fca5a5;
+      --risk-clarify-bg: rgba(251, 191, 36, 0.15);
+      --risk-clarify-fg: #fcd34d;
+      --link: #60a5fa;
+      --dot-growth: #22c55e;
+      --dot-profit-down: #facc15;
+      --dot-loss: #f87171;
+      --banner-bg: rgba(96, 165, 250, 0.13);
+      --banner-fg: #93c5fd;
+    }
+
+    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+
     body {
       margin: 0;
       background: var(--bg);
       color: var(--text);
-      font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Helvetica Neue", sans-serif;
+      font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", "Helvetica Neue", sans-serif;
       -webkit-font-smoothing: antialiased;
+      font-feature-settings: "tnum" on, "lnum" on;
     }
-    .wrap { max-width: 640px; margin: 0 auto; padding-bottom: 32px; }
-    header {
-      position: sticky; top: 0; z-index: 10;
-      background: var(--card);
-      border-bottom: 1px solid var(--border);
-      padding: 11px 14px;
-      display: flex; justify-content: space-between; align-items: center; gap: 10px;
-    }
-    .header-left { min-width: 0; flex: 1; }
-    .title { font-size: 17px; font-weight: 700; line-height: 1.2; }
-    .subtitle {
-      font-size: 11px; color: var(--muted); margin-top: 2px;
-      white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
-    }
-    .header-actions { display: flex; align-items: center; gap: 6px; flex-shrink: 0; }
-    .threshold-select {
-      height: 30px; border: 1px solid var(--border); background: #f8fafc; color: var(--primary);
-      border-radius: 8px; padding: 0 6px; font-size: 12px; font-weight: 600;
-      white-space: nowrap; flex-shrink: 0;
-    }
-    .btn-refresh {
-      height: 30px; border: 1px solid var(--border); background: var(--card); color: var(--primary);
-      border-radius: 8px; padding: 0 10px; font-size: 12px; font-weight: 600; cursor: pointer;
-      white-space: nowrap; flex-shrink: 0;
-    }
-    .btn-refresh:disabled { opacity: 0.5; }
-    .date-bar {
-      background: var(--card); padding: 10px 12px;
-      border-bottom: 1px solid var(--border);
-      display: flex; align-items: center; gap: 6px;
-    }
-    .step-btn {
-      border: 1px solid var(--border); background: #f8fafc; color: var(--text);
-      width: 32px; height: 34px; border-radius: 8px; font-size: 16px; cursor: pointer;
-      flex-shrink: 0; display: inline-flex; align-items: center; justify-content: center;
-    }
-    .step-btn:disabled { opacity: 0.35; cursor: not-allowed; }
-    .date-select {
-      flex: 1; min-width: 0; height: 34px; border: 1px solid var(--border); border-radius: 8px;
-      padding: 0 8px; font-size: 13.5px; font-weight: 600; background: #fff; color: var(--text);
-    }
-    .latest-btn {
-      border: none; background: var(--primary); color: #fff;
-      border-radius: 8px; padding: 0 10px; height: 34px; font-size: 12px; font-weight: 600; cursor: pointer;
-      white-space: nowrap; flex-shrink: 0;
-    }
-    .review-banner {
-      background: var(--banner-bg); color: var(--banner-fg);
-      padding: 7px 16px; font-size: 12px; font-weight: 500;
-    }
-    .controls { padding: 10px 16px 6px; }
-    .summary-row {
-      display: flex; justify-content: space-between; align-items: center; gap: 8px;
-      font-size: 12px; color: var(--muted); margin-bottom: 8px;
-    }
-    #summaryText {
-      min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
-    }
-    .summary-right { display: flex; align-items: center; gap: 8px; flex-shrink: 0; }
-    .fin-select {
-      height: 26px; border: 1px solid var(--border); background: var(--card); color: var(--text);
-      border-radius: 6px; padding: 0 6px; font-size: 11px; white-space: nowrap; flex-shrink: 0;
-    }
-    .sort-btn {
-      border: none; background: transparent; color: var(--primary);
-      font-size: 12px; font-weight: 600; cursor: pointer; padding: 2px 2px; white-space: nowrap;
-    }
-    .chips { display: flex; gap: 8px; overflow-x: auto; padding-bottom: 4px; }
-    .chip {
-      border: 1px solid var(--border); background: var(--card); color: var(--text);
-      border-radius: 16px; padding: 5px 12px; font-size: 12px; white-space: nowrap; cursor: pointer;
-    }
-    .chip.active { background: var(--primary); color: #fff; border-color: var(--primary); }
-    .search-box {
-      width: 100%; margin-top: 8px; padding: 8px 12px; border-radius: 8px;
-      border: 1px solid var(--border); font-size: 13px; background: var(--card);
-    }
-    .list { padding: 6px 16px; display: flex; flex-direction: column; gap: 8px; }
-    .card {
-      background: var(--card); border-radius: 12px;
-      box-shadow: 0 1px 2px rgba(15, 23, 42, 0.05);
-      overflow: hidden;
-    }
-    .card-main {
-      display: flex; justify-content: space-between; align-items: center;
-      padding: 12px 14px 10px;
-      text-decoration: none; color: inherit;
-    }
-    .stock-top { display: flex; align-items: center; gap: 6px; }
-    .stock-name { font-size: 15px; font-weight: 600; }
-    .ex-badge {
-      font-size: 10px; color: var(--muted); background: #f1f5f9;
-      padding: 1px 4px; border-radius: 4px;
-    }
-    .stock-code { font-size: 12px; color: var(--muted); }
-    .tags { display: flex; gap: 6px; margin-top: 6px; flex-wrap: wrap; }
-    .tag { font-size: 11px; font-weight: 600; padding: 2px 7px; border-radius: 5px; }
-    .tag-streak { background: var(--streak-bg); color: var(--streak-fg); }
-    .tag-limit { background: var(--limit-bg); color: var(--limit-fg); }
-    .right { text-align: right; }
-    .pct { font-size: 17px; font-weight: 700; color: var(--drop); }
-    .ths-hint { font-size: 11px; color: var(--muted); margin-top: 3px; }
 
-    /* Compact risk / clarification alert strip (only rendered when notices exist) */
-    .risk-bar {
-      display: flex; justify-content: space-between; align-items: center; gap: 8px;
-      padding: 6px 14px;
-      border-top: 1px solid #f1f5f9;
-      cursor: pointer; user-select: none;
+    .num { font-variant-numeric: tabular-nums; }
+
+    .wrap {
+      max-width: 640px;
+      margin: 0 auto;
+      padding-bottom: calc(28px + env(safe-area-inset-bottom));
     }
-    .risk-bar-high { background: #fff5f5; }
-    .risk-bar-clarify { background: #fffbeb; }
-    .risk-summary {
-      display: flex; align-items: center; gap: 6px;
-      min-width: 0; flex: 1; font-size: 11.5px;
+
+    /* Sticky frosted top chrome */
+    .topbar {
+      position: sticky;
+      top: 0;
+      z-index: 20;
+      background: var(--surface-translucent);
+      backdrop-filter: saturate(180%) blur(14px);
+      -webkit-backdrop-filter: saturate(180%) blur(14px);
+      border-bottom: 1px solid var(--hairline);
     }
-    .risk-pill {
-      font-size: 10.5px; font-weight: 700; padding: 1px 6px; border-radius: 4px;
-      white-space: nowrap; flex-shrink: 0;
+
+    .header-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+      padding: 10px 14px 8px;
     }
-    .risk-pill-high { background: #fee2e2; color: #b91c1c; }
-    .risk-pill-clarify { background: #fef3c7; color: #b45309; }
-    .risk-preview {
-      color: #475569; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 7px;
       min-width: 0;
     }
-    .risk-toggle {
-      font-size: 11px; color: var(--muted); flex-shrink: 0; font-weight: 500; white-space: nowrap;
-    }
-    .risk-drawer {
-      display: none;
-      padding: 8px 14px 10px;
-      background: #fffafa;
-      border-top: 1px dashed #fecaca;
-    }
-    .risk-drawer.risk-drawer-clarify {
-      background: #fffdf5;
-      border-top-color: #fde68a;
-    }
-    .risk-drawer.open { display: block; }
-    .risk-item + .risk-item {
-      margin-top: 8px; padding-top: 8px; border-top: 1px solid #f1f5f9;
-    }
-    .risk-item-head {
-      display: flex; justify-content: space-between; align-items: center; gap: 8px;
-      margin-bottom: 4px;
-    }
-    .risk-item-meta { display: flex; align-items: center; gap: 6px; font-size: 11px; color: var(--muted); }
-    .risk-link {
-      font-size: 11px; color: var(--banner-fg); text-decoration: none; font-weight: 500; white-space: nowrap;
-      background: none; border: none; padding: 0; cursor: pointer; font-family: inherit;
-    }
-    .risk-excerpt {
-      font-size: 12px; color: #1e293b; line-height: 1.5;
-      background: rgba(255, 255, 255, 0.85);
-      border-left: 2px solid #f59e0b;
-      padding: 4px 8px; border-radius: 0 4px 4px 0;
-      margin-bottom: 3px;
-    }
-    .risk-title {
-      font-size: 11.5px; color: #334155; line-height: 1.45;
-    }
-    .risk-title-muted {
-      font-size: 10.5px; color: var(--muted); line-height: 1.4;
+
+    .title {
+      font-size: 16.5px;
+      font-weight: 700;
+      letter-spacing: -0.02em;
+      white-space: nowrap;
     }
 
-    /* Compact single-line 4-quarter trend footer */
-    .fin-bar {
-      display: flex; justify-content: space-between; align-items: center; gap: 8px;
-      padding: 7px 14px 9px;
-      border-top: 1px solid #f1f5f9;
-      cursor: pointer; user-select: none;
-      background: #fafbfd;
+    .header-actions {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      flex-shrink: 0;
     }
-    .fin-summary {
-      display: flex; align-items: center; gap: 7px;
-      min-width: 0; font-size: 11.5px; color: #475569;
+
+    .select-pill {
+      position: relative;
+      display: inline-flex;
+      align-items: center;
+      height: 28px;
+      background: var(--surface-soft);
+      border: 1px solid var(--hairline);
+      border-radius: 8px;
+      color: var(--text);
+      padding: 0 20px 0 8px;
+      font-size: 12px;
+      font-weight: 600;
     }
-    .dots { display: inline-flex; align-items: center; gap: 3px; flex-shrink: 0; }
+    .select-pill::after {
+      content: "▾";
+      position: absolute;
+      right: 7px;
+      font-size: 10px;
+      color: var(--muted);
+      pointer-events: none;
+    }
+    .select-pill select {
+      appearance: none;
+      -webkit-appearance: none;
+      border: none;
+      background: transparent;
+      color: inherit;
+      font: inherit;
+      padding: 0;
+      margin: 0;
+      height: 100%;
+      width: 100%;
+      outline: none;
+      cursor: pointer;
+    }
+
+    .icon-btn {
+      height: 28px;
+      min-width: 28px;
+      padding: 0 7px;
+      border: 1px solid var(--hairline);
+      background: var(--surface-soft);
+      color: var(--text-secondary);
+      border-radius: 8px;
+      font-size: 12px;
+      font-weight: 600;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      white-space: nowrap;
+      transition: opacity 0.15s ease, transform 0.1s ease;
+    }
+    .icon-btn:active { transform: scale(0.96); }
+    .icon-btn:disabled { opacity: 0.45; cursor: not-allowed; }
+
+    /* Compact date switcher integrated inside topbar */
+    .date-row {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      padding: 0 14px 10px;
+    }
+
+    .step-btn {
+      width: 30px;
+      height: 30px;
+      border: 1px solid var(--hairline);
+      background: var(--surface-soft);
+      color: var(--text-secondary);
+      border-radius: 8px;
+      font-size: 15px;
+      line-height: 1;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      flex-shrink: 0;
+    }
+    .step-btn:active { transform: scale(0.95); }
+    .step-btn:disabled { opacity: 0.3; cursor: not-allowed; }
+
+    .date-pill {
+      flex: 1;
+      min-width: 0;
+      height: 30px;
+      padding: 0 24px 0 11px;
+      font-size: 13px;
+      font-weight: 600;
+      border-radius: 8px;
+    }
+
+    .latest-btn {
+      height: 30px;
+      border: none;
+      background: var(--accent);
+      color: var(--accent-fg);
+      border-radius: 8px;
+      padding: 0 10px;
+      font-size: 11.5px;
+      font-weight: 600;
+      cursor: pointer;
+      white-space: nowrap;
+      flex-shrink: 0;
+    }
+
+    .review-banner {
+      background: var(--banner-bg);
+      color: var(--banner-fg);
+      padding: 6px 14px;
+      font-size: 11.5px;
+      font-weight: 500;
+      border-bottom: 1px solid var(--hairline);
+    }
+
+    /* Compact 2-row controls (replaces old 3-row header bloat) */
+    .controls {
+      padding: 10px 14px 6px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .chips {
+      display: flex;
+      gap: 6px;
+      overflow-x: auto;
+      scrollbar-width: none;
+      -ms-overflow-style: none;
+      padding: 1px 0;
+    }
+    .chips::-webkit-scrollbar { display: none; }
+
+    .chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      border: 1px solid var(--hairline);
+      background: var(--surface);
+      color: var(--text-secondary);
+      border-radius: 999px;
+      padding: 5px 11px;
+      font-size: 12px;
+      font-weight: 500;
+      white-space: nowrap;
+      cursor: pointer;
+      transition: background 0.15s ease, color 0.15s ease, transform 0.1s ease;
+    }
+    .chip:active { transform: scale(0.96); }
+    .chip .chip-count {
+      font-size: 11px;
+      font-weight: 600;
+      color: var(--muted);
+      font-variant-numeric: tabular-nums;
+    }
+    .chip.active {
+      background: var(--accent);
+      color: var(--accent-fg);
+      border-color: transparent;
+      font-weight: 600;
+    }
+    .chip.active .chip-count {
+      color: inherit;
+      opacity: 0.78;
+    }
+
+    .tool-row {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .search-box {
+      flex: 1;
+      min-width: 0;
+      height: 32px;
+      padding: 0 11px;
+      border-radius: 9px;
+      border: 1px solid var(--hairline);
+      background: var(--surface);
+      color: var(--text);
+      font-size: 12.5px;
+      outline: none;
+    }
+    .search-box::placeholder { color: var(--muted); }
+    .search-box:focus { border-color: var(--hairline-strong); }
+
+    .tool-row .select-pill {
+      height: 32px;
+      background: var(--surface);
+      font-size: 11.5px;
+      font-weight: 500;
+      color: var(--text-secondary);
+      border-radius: 9px;
+      flex-shrink: 0;
+    }
+
+    .sort-btn {
+      height: 32px;
+      padding: 0 10px;
+      border: 1px solid var(--hairline);
+      background: var(--surface);
+      color: var(--text-secondary);
+      border-radius: 9px;
+      font-size: 11.5px;
+      font-weight: 600;
+      cursor: pointer;
+      white-space: nowrap;
+      flex-shrink: 0;
+    }
+    .sort-btn:active { transform: scale(0.96); }
+
+    /* Clean single-surface cards */
+    .list {
+      padding: 4px 14px 8px;
+      display: flex;
+      flex-direction: column;
+      gap: 9px;
+    }
+
+    .card {
+      background: var(--surface);
+      border-radius: 14px;
+      box-shadow: var(--shadow-card);
+      overflow: hidden;
+    }
+
+    .card-main {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+      padding: 13px 14px 11px;
+      text-decoration: none;
+      color: inherit;
+      transition: background 0.12s ease;
+    }
+    .card-main:active { background: var(--surface-soft); }
+
+    .card-left { min-width: 0; flex: 1; }
+
+    .stock-top {
+      display: flex;
+      align-items: baseline;
+      gap: 7px;
+      min-width: 0;
+    }
+    .stock-name {
+      font-size: 15.5px;
+      font-weight: 650;
+      letter-spacing: -0.01em;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .stock-meta {
+      font-size: 11.5px;
+      color: var(--muted);
+      white-space: nowrap;
+      letter-spacing: 0.01em;
+    }
+
+    .tags {
+      display: flex;
+      gap: 5px;
+      margin-top: 6px;
+      flex-wrap: wrap;
+    }
+    .tag {
+      font-size: 10.5px;
+      font-weight: 600;
+      padding: 2px 7px;
+      border-radius: 5px;
+      line-height: 1.3;
+    }
+    .tag-streak { background: var(--streak-bg); color: var(--streak-fg); }
+    .tag-limit { background: var(--limit-bg); color: var(--limit-fg); }
+
+    .card-right {
+      text-align: right;
+      flex-shrink: 0;
+    }
+    .pct {
+      font-size: 18px;
+      font-weight: 700;
+      color: var(--drop);
+      letter-spacing: -0.025em;
+      line-height: 1.15;
+    }
+    .close-hint {
+      font-size: 11px;
+      color: var(--muted);
+      margin-top: 3px;
+      white-space: nowrap;
+    }
+
+    /* Hairline-separated sub-rows on the SAME clean card surface (no patchwork stripes) */
+    .sub-row {
+      margin: 0 14px;
+      padding: 8px 0;
+      border-top: 1px solid var(--hairline);
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+      cursor: pointer;
+      user-select: none;
+    }
+    .sub-row:last-child { padding-bottom: 11px; }
+
+    .sub-left {
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      min-width: 0;
+      flex: 1;
+      font-size: 12px;
+      color: var(--text-secondary);
+    }
+
+    .sub-text {
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      min-width: 0;
+    }
+
+    .sub-toggle {
+      font-size: 11px;
+      color: var(--muted);
+      font-weight: 500;
+      white-space: nowrap;
+      flex-shrink: 0;
+    }
+
+    .risk-pill {
+      font-size: 10.5px;
+      font-weight: 650;
+      padding: 2px 6px;
+      border-radius: 5px;
+      white-space: nowrap;
+      flex-shrink: 0;
+      line-height: 1.25;
+    }
+    .risk-pill-high { background: var(--risk-high-bg); color: var(--risk-high-fg); }
+    .risk-pill-clarify { background: var(--risk-clarify-bg); color: var(--risk-clarify-fg); }
+
+    .risk-drawer {
+      display: none;
+      margin: 0 14px;
+      padding: 4px 0 10px;
+      border-top: 1px dashed var(--hairline-strong);
+    }
+    .risk-drawer.open { display: block; }
+
+    .risk-item { padding: 7px 0; }
+    .risk-item + .risk-item { border-top: 1px solid var(--hairline); }
+
+    .risk-item-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+      margin-bottom: 4px;
+    }
+    .risk-item-meta {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 11px;
+      color: var(--muted);
+    }
+    .risk-link {
+      font-size: 11.5px;
+      color: var(--link);
+      text-decoration: none;
+      font-weight: 550;
+      white-space: nowrap;
+      background: none;
+      border: none;
+      padding: 0;
+      cursor: pointer;
+      font-family: inherit;
+    }
+    .risk-excerpt {
+      font-size: 12px;
+      color: var(--text);
+      line-height: 1.55;
+      padding: 5px 9px;
+      background: var(--surface-soft);
+      border-left: 2px solid #f59e0b;
+      border-radius: 0 6px 6px 0;
+      margin-bottom: 4px;
+    }
+    .risk-title {
+      font-size: 12px;
+      color: var(--text-secondary);
+      line-height: 1.5;
+    }
+    .risk-title-muted {
+      font-size: 11px;
+      color: var(--muted);
+      line-height: 1.45;
+    }
+
+    /* Financial dots & summary */
+    .dots {
+      display: inline-flex;
+      align-items: center;
+      gap: 3.5px;
+      flex-shrink: 0;
+    }
     .dot {
-      width: 7px; height: 7px; border-radius: 50%; display: inline-block;
+      width: 6.5px;
+      height: 6.5px;
+      border-radius: 50%;
+      display: inline-block;
     }
     .dot-growth { background: var(--dot-growth); }
     .dot-profit_down { background: var(--dot-profit-down); }
     .dot-loss { background: var(--dot-loss); }
-    .fin-latest-text {
-      white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
-    }
-    .fin-toggle {
-      font-size: 11px; color: var(--muted); flex-shrink: 0; font-weight: 500;
-    }
 
-    /* Expandable 3-column single-quarter table */
     .fin-drawer {
       display: none;
-      padding: 4px 14px 10px;
-      background: #fafbfd;
-      border-top: 1px dashed #e2e8f0;
+      margin: 0 14px;
+      padding: 8px 0 12px;
+      border-top: 1px dashed var(--hairline-strong);
     }
     .fin-drawer.open { display: block; }
+
     .fin-cum-row {
-      display: flex; justify-content: space-between; align-items: center; gap: 8px;
-      padding: 6px 8px; margin: 4px 0 6px;
-      background: #f1f5f9; border-radius: 6px; font-size: 12px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+      padding: 7px 10px;
+      margin-bottom: 8px;
+      background: var(--surface-soft);
+      border-radius: 8px;
+      font-size: 12px;
     }
-    .fin-cum-left { display: inline-flex; align-items: center; gap: 5px; font-weight: 600; color: #1e293b; }
+    .fin-cum-left {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      font-weight: 600;
+      color: var(--text);
+    }
     .fin-cum-tag {
-      font-size: 10px; font-weight: 500; color: #475569;
-      background: #e2e8f0; padding: 1px 5px; border-radius: 4px;
+      font-size: 10px;
+      font-weight: 500;
+      color: var(--muted);
+      border: 1px solid var(--hairline-strong);
+      padding: 0 4px;
+      border-radius: 4px;
+      line-height: 1.45;
     }
-    .fin-cum-right { display: inline-flex; align-items: center; gap: 10px; font-variant-numeric: tabular-nums; }
-    .fin-cum-profit { font-weight: 600; color: #0f172a; }
+    .fin-cum-right {
+      display: inline-flex;
+      align-items: center;
+      gap: 10px;
+    }
+    .fin-cum-profit { font-weight: 600; color: var(--text); }
+
     .fin-table {
-      width: 100%; border-collapse: collapse; font-size: 12px;
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 12px;
     }
     .fin-table th {
-      text-align: left; font-weight: 500; color: var(--muted);
-      padding: 4px 0; font-size: 11px;
+      text-align: left;
+      font-weight: 500;
+      color: var(--muted);
+      padding: 3px 0 5px;
+      font-size: 11px;
     }
-    .fin-table th.num, .fin-table td.num { text-align: right; }
-    .fin-table td { padding: 4px 0; border-top: 1px solid #f1f5f9; }
+    .fin-table th.r, .fin-table td.r { text-align: right; }
+    .fin-table td {
+      padding: 5px 0;
+      border-top: 1px solid var(--hairline);
+      color: var(--text-secondary);
+    }
+    .fin-table td.profit { color: var(--text); font-weight: 500; }
     .yoy-pos { color: var(--rise); font-weight: 600; }
     .yoy-neg { color: var(--drop); font-weight: 600; }
+
     .fin-footnote {
-      margin-top: 6px; font-size: 10.5px; color: #94a3b8;
-      display: flex; justify-content: space-between;
+      margin-top: 7px;
+      font-size: 10.5px;
+      color: var(--muted);
+      display: flex;
+      justify-content: space-between;
     }
 
     .empty {
-      text-align: center; padding: 48px 16px; color: var(--muted); font-size: 14px;
-    }
-    .toast {
-      position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%);
-      background: rgba(15, 23, 42, 0.88); color: #fff; padding: 8px 14px;
-      border-radius: 8px; font-size: 12px; display: none; z-index: 20;
+      text-align: center;
+      padding: 56px 16px;
+      color: var(--muted);
+      font-size: 13.5px;
     }
 
-    /* In-page notice reader modal (keeps reading inside WeChat without leaving the app) */
+    .toast {
+      position: fixed;
+      left: 50%;
+      bottom: calc(20px + env(safe-area-inset-bottom));
+      transform: translateX(-50%);
+      background: rgba(15, 23, 42, 0.90);
+      color: #fff;
+      padding: 8px 14px;
+      border-radius: 999px;
+      font-size: 12px;
+      display: none;
+      z-index: 40;
+      white-space: nowrap;
+    }
+
+    /* Notice reader bottom sheet */
     .modal-mask {
-      position: fixed; inset: 0; z-index: 50;
-      background: rgba(15, 23, 42, 0.48);
-      display: none; align-items: flex-end; justify-content: center;
+      position: fixed;
+      inset: 0;
+      z-index: 60;
+      background: rgba(2, 6, 23, 0.52);
+      display: none;
+      align-items: flex-end;
+      justify-content: center;
     }
     .modal-mask.open { display: flex; }
+
     .modal-sheet {
-      width: 100%; max-width: 680px; height: 88vh;
-      background: #fff; border-radius: 16px 16px 0 0;
-      display: flex; flex-direction: column; overflow: hidden;
-      box-shadow: 0 -8px 28px rgba(15, 23, 42, 0.18);
+      width: 100%;
+      max-width: 640px;
+      height: 88vh;
+      background: var(--surface);
+      border-radius: 20px 20px 0 0;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+      box-shadow: 0 -10px 36px rgba(0, 0, 0, 0.25);
+    }
+    .modal-grab {
+      width: 36px;
+      height: 4px;
+      border-radius: 999px;
+      background: var(--hairline-strong);
+      margin: 8px auto 2px;
+      flex-shrink: 0;
     }
     .modal-head {
-      display: flex; justify-content: space-between; align-items: center; gap: 10px;
-      padding: 12px 16px; border-bottom: 1px solid var(--border); flex-shrink: 0;
-      background: #fff;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 10px;
+      padding: 8px 16px 12px;
+      border-bottom: 1px solid var(--hairline);
+      flex-shrink: 0;
     }
     .modal-head-meta {
-      display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--muted);
-      min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 12px;
+      color: var(--muted);
+      min-width: 0;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
     }
     .modal-close {
-      border: 1px solid var(--border); background: #f8fafc; color: #334155;
-      border-radius: 8px; padding: 5px 10px; font-size: 12px; font-weight: 500;
-      cursor: pointer; flex-shrink: 0;
+      border: 1px solid var(--hairline);
+      background: var(--surface-soft);
+      color: var(--text-secondary);
+      border-radius: 8px;
+      padding: 5px 11px;
+      font-size: 12px;
+      font-weight: 600;
+      cursor: pointer;
+      flex-shrink: 0;
     }
     .modal-body {
-      flex: 1; overflow-y: auto; -webkit-overflow-scrolling: touch;
-      padding: 16px 16px 24px;
+      flex: 1;
+      overflow-y: auto;
+      -webkit-overflow-scrolling: touch;
+      padding: 16px 18px 26px;
     }
     .modal-title {
-      font-size: 15.5px; font-weight: 700; line-height: 1.5; color: var(--text);
-      margin: 0 0 12px;
+      font-size: 15.5px;
+      font-weight: 700;
+      line-height: 1.5;
+      color: var(--text);
+      margin: 0 0 14px;
     }
     .modal-para {
-      font-size: 13.5px; line-height: 1.78; color: #1e293b;
-      margin: 0 0 10px; word-break: break-word;
+      font-size: 13.5px;
+      line-height: 1.82;
+      color: var(--text-secondary);
+      margin: 0 0 11px;
+      word-break: break-word;
     }
     .modal-status {
-      padding: 36px 12px; text-align: center; font-size: 13px; color: var(--muted);
+      padding: 36px 12px;
+      text-align: center;
+      font-size: 13px;
+      color: var(--muted);
     }
     .modal-note {
-      margin-top: 12px; padding: 8px 10px; border-radius: 8px;
-      background: #f8fafc; color: var(--muted); font-size: 12px; line-height: 1.5;
+      margin-top: 14px;
+      padding: 8px 10px;
+      border-radius: 8px;
+      background: var(--surface-soft);
+      color: var(--muted);
+      font-size: 12px;
+      line-height: 1.5;
     }
     .modal-foot {
       padding: 10px 16px calc(10px + env(safe-area-inset-bottom));
-      border-top: 1px solid var(--border); background: #fafbfd;
-      display: flex; justify-content: space-between; align-items: center; gap: 8px;
-      flex-shrink: 0; font-size: 12px; color: var(--muted);
+      border-top: 1px solid var(--hairline);
+      background: var(--surface-soft);
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+      flex-shrink: 0;
+      font-size: 11.5px;
+      color: var(--muted);
     }
     .modal-pdf-link {
-      color: var(--banner-fg); text-decoration: none; font-weight: 500; white-space: nowrap;
+      color: var(--link);
+      text-decoration: none;
+      font-weight: 550;
+      white-space: nowrap;
     }
   </style>
 </head>
 <body>
   <div class="wrap">
-    <header>
-      <div class="header-left">
-        <div class="title">超跌主板</div>
-        <div id="subtitleText" class="subtitle">A股主板 · 收盘跌幅 &gt; 7%</div>
+    <div class="topbar">
+      <div class="header-row">
+        <div class="brand">
+          <div class="title">超跌主板</div>
+        </div>
+        <div class="header-actions">
+          <label class="select-pill" aria-label="临时切换跌幅阈值">
+            <select id="thresholdSelect" onchange="onThresholdChange(this.value)">
+              <option value="5">&gt; 5%</option>
+              <option value="6">&gt; 6%</option>
+              <option value="7" selected>&gt; 7%</option>
+              <option value="8">&gt; 8%</option>
+              <option value="9">&gt; 9%</option>
+              <option value="custom">自定义</option>
+            </select>
+          </label>
+          <button id="themeBtn" class="icon-btn" onclick="toggleTheme()" aria-label="切换深浅色">☾</button>
+          <button id="refreshBtn" class="icon-btn" onclick="triggerToday()">刷新</button>
+        </div>
       </div>
-      <div class="header-actions">
-        <select id="thresholdSelect" class="threshold-select" onchange="onThresholdChange(this.value)" aria-label="临时切换跌幅阈值">
-          <option value="5">&gt; 5%</option>
-          <option value="6">&gt; 6%</option>
-          <option value="7" selected>&gt; 7% (默认)</option>
-          <option value="8">&gt; 8%</option>
-          <option value="9">&gt; 9%</option>
-          <option value="custom">自定义...</option>
-        </select>
-        <button id="refreshBtn" class="btn-refresh" onclick="triggerToday()">刷新</button>
-      </div>
-    </header>
 
-    <div class="date-bar">
-      <button id="olderBtn" class="step-btn" onclick="stepDate(1)" aria-label="上一交易日">&lsaquo;</button>
-      <select id="dateSelect" class="date-select" onchange="loadDay(this.value)"></select>
-      <button id="latestBtn" class="latest-btn" onclick="jumpLatest()" style="display:none;">最新</button>
-      <button id="newerBtn" class="step-btn" onclick="stepDate(-1)" aria-label="下一交易日">&rsaquo;</button>
+      <div class="date-row">
+        <button id="olderBtn" class="step-btn" onclick="stepDate(1)" aria-label="上一交易日">&lsaquo;</button>
+        <label class="select-pill date-pill" aria-label="选择交易日">
+          <select id="dateSelect" onchange="loadDay(this.value)"></select>
+        </label>
+        <button id="latestBtn" class="latest-btn" onclick="jumpLatest()" style="display:none;">最新</button>
+        <button id="newerBtn" class="step-btn" onclick="stepDate(-1)" aria-label="下一交易日">&rsaquo;</button>
+      </div>
     </div>
 
     <div id="reviewBanner" class="review-banner" style="display:none;"></div>
 
     <div class="controls">
-      <div class="summary-row">
-        <span id="summaryText">正在加载近 1 年交易日...</span>
-        <div class="summary-right">
-          <select id="finFilterSelect" class="fin-select" onchange="setFinFilter(this.value)" aria-label="业绩辅助筛选">
+      <div class="chips" id="chipRow">
+        <button class="chip active" data-filter="ALL" onclick="setFilter('ALL')">全部 <span class="chip-count" id="cnt-ALL">0</span></button>
+        <button class="chip" data-filter="STREAK" onclick="setFilter('STREAK')">连跌 <span class="chip-count" id="cnt-STREAK">0</span></button>
+        <button class="chip" data-filter="LIMIT" onclick="setFilter('LIMIT')">一字 <span class="chip-count" id="cnt-LIMIT">0</span></button>
+        <button class="chip" data-filter="NO_LIMIT" onclick="setFilter('NO_LIMIT')">非一字 <span class="chip-count" id="cnt-NO_LIMIT">0</span></button>
+        <button class="chip" data-filter="NO_RISK" onclick="setFilter('NO_RISK')">无雷 <span class="chip-count" id="cnt-NO_RISK">0</span></button>
+        <button class="chip" data-filter="HAS_RISK" onclick="setFilter('HAS_RISK')">雷/澄清 <span class="chip-count" id="cnt-HAS_RISK">0</span></button>
+      </div>
+      <div class="tool-row">
+        <input id="searchInput" class="search-box" type="search" placeholder="搜索代码或名称" oninput="renderList()" />
+        <label class="select-pill" aria-label="业绩辅助筛选">
+          <select id="finFilterSelect" onchange="setFinFilter(this.value)">
             <option value="ALL">全部业绩</option>
             <option value="LATEST_GROWTH">最新盈增</option>
-            <option value="ALL_PROFIT">近4季全盈利</option>
-            <option value="NO_LATEST_LOSS">排除最新亏损</option>
+            <option value="ALL_PROFIT">近4季盈利</option>
+            <option value="NO_LATEST_LOSS">排除亏损</option>
           </select>
-          <button id="sortBtn" class="sort-btn" onclick="cycleSort()">按跌幅</button>
-        </div>
+        </label>
+        <button id="sortBtn" class="sort-btn" onclick="cycleSort()">跌幅 ↓</button>
       </div>
-      <div class="chips" id="chipRow">
-        <button class="chip active" data-filter="ALL" onclick="setFilter('ALL')">全部</button>
-        <button class="chip" data-filter="STREAK" onclick="setFilter('STREAK')">连续大跌</button>
-        <button class="chip" data-filter="LIMIT" onclick="setFilter('LIMIT')">一字跌停</button>
-        <button class="chip" data-filter="NO_LIMIT" onclick="setFilter('NO_LIMIT')">排除一字跌停</button>
-        <button class="chip" data-filter="NO_RISK" onclick="setFilter('NO_RISK')">排除风险/澄清</button>
-      </div>
-      <input id="searchInput" class="search-box" type="search" placeholder="搜索当日股票代码或名称" oninput="renderList()" />
     </div>
 
     <div id="list" class="list"></div>
   </div>
+
   <div id="toast" class="toast"></div>
+
   <div id="noticeModal" class="modal-mask" onclick="onNoticeMaskClick(event)">
     <div class="modal-sheet" role="dialog" aria-modal="true" aria-labelledby="noticeModalTitle">
+      <div class="modal-grab"></div>
       <div class="modal-head">
         <div id="noticeModalMeta" class="modal-head-meta">公告正文</div>
         <button type="button" class="modal-close" onclick="closeNoticeModal()">关闭</button>
@@ -401,6 +847,30 @@
   <script>
     const params = new URLSearchParams(window.location.search);
     const ACCESS_TOKEN = params.get("token") || "";
+    const THEME_KEY = "oversold_theme";
+
+    function applyTheme(theme) {
+      document.documentElement.setAttribute("data-theme", theme);
+      const btn = document.getElementById("themeBtn");
+      if (btn) btn.textContent = theme === "dark" ? "☀" : "☾";
+    }
+
+    function initTheme() {
+      const saved = localStorage.getItem(THEME_KEY);
+      if (saved === "dark" || saved === "light") {
+        applyTheme(saved);
+      } else {
+        const prefersDark = window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches;
+        applyTheme(prefersDark ? "dark" : "light");
+      }
+    }
+
+    function toggleTheme() {
+      const cur = document.documentElement.getAttribute("data-theme") === "dark" ? "dark" : "light";
+      const next = cur === "dark" ? "light" : "dark";
+      localStorage.setItem(THEME_KEY, next);
+      applyTheme(next);
+    }
 
     let tradingDates = [];
     let dayCounts = {};
@@ -408,12 +878,13 @@
     let currentStocks = [];
     let currentFilter = "ALL";
     let finFilter = "ALL";
-    let sortMode = "DROP"; // DROP | STREAK
+    let sortMode = "DROP";
     let defaultThresholdPct = 7;
     let minThresholdPct = 5;
     let activeThresholdPct = 7;
     let expandedCodes = new Set();
     let expandedRiskCodes = new Set();
+    const noticeDetailCache = new Map();
 
     const WEEKDAYS = ["周日", "周一", "周二", "周三", "周四", "周五", "周六"];
 
@@ -431,7 +902,7 @@
       const el = document.getElementById("toast");
       el.textContent = msg;
       el.style.display = "block";
-      setTimeout(() => { el.style.display = "none"; }, 2600);
+      setTimeout(() => { el.style.display = "none"; }, 2400);
     }
 
     function escapeHtml(str) {
@@ -444,82 +915,16 @@
 
     function cleanNoticeTitle(title, stockName) {
       let t = String(title || "").trim();
-      if (stockName && t.startsWith(stockName + ":")) {
-        t = t.slice(stockName.length + 1).trim();
-      } else if (stockName && t.startsWith(stockName + "：")) {
+      if (stockName && (t.startsWith(stockName + ":") || t.startsWith(stockName + "："))) {
         t = t.slice(stockName.length + 1).trim();
       }
       return t;
     }
 
-    function toggleRiskDrawer(code) {
-      if (expandedRiskCodes.has(code)) {
-        expandedRiskCodes.delete(code);
-      } else {
-        expandedRiskCodes.add(code);
-      }
-      renderList();
-    }
-
-    function renderRiskSection(s) {
-      const notices = s.riskNotices || [];
-      if (!notices.length) return "";
-      const hasHigh = notices.some(n => n.level === "high");
-      const first = notices[0];
-      const cats = [...new Set(notices.map(n => n.category))];
-      const badgeLabel = hasHigh ? `⚠️ ${cats.join(" · ")}` : `⚡ ${cats.join(" · ")}`;
-      const shortDate = (first.date || "").slice(5);
-      const previewRaw = first.excerpt
-        ? first.excerpt
-        : cleanNoticeTitle(first.title, s.name);
-      const isOpen = expandedRiskCodes.has(s.code);
-
-      const itemsHtml = notices.map((n, idx) => {
-        const isHigh = n.level === "high";
-        const pillCls = isHigh ? "risk-pill-high" : "risk-pill-clarify";
-        const isEastmoneyNotice = typeof n.artCode === "string" && /^AN[0-9A-Za-z_]{6,40}$/.test(n.artCode);
-        const linkHtml = isEastmoneyNotice
-          ? `<button type="button" class="risk-link" onclick="openNoticeModal('${escapeHtml(s.code)}', ${idx})">原文 &rsaquo;</button>`
-          : (n.url
-              ? `<a class="risk-link" href="${escapeHtml(n.url)}" target="_blank" rel="noopener noreferrer" referrerpolicy="no-referrer">原文 &rsaquo;</a>`
-              : "");
-        const titleText = escapeHtml(cleanNoticeTitle(n.title, s.name));
-        const bodyHtml = n.excerpt
-          ? `<div class="risk-excerpt">${escapeHtml(n.excerpt)}</div><div class="risk-title-muted">${titleText}</div>`
-          : `<div class="risk-title">${titleText}</div>`;
-        return `
-          <div class="risk-item">
-            <div class="risk-item-head">
-              <div class="risk-item-meta">
-                <span class="risk-pill ${pillCls}">${escapeHtml(n.category)}</span>
-                <span>${escapeHtml(n.date)}</span>
-              </div>
-              ${linkHtml}
-            </div>
-            ${bodyHtml}
-          </div>
-        `;
-      }).join("");
-
-      return `
-        <div class="risk-bar ${hasHigh ? "risk-bar-high" : "risk-bar-clarify"}" onclick="toggleRiskDrawer('${s.code}')">
-          <div class="risk-summary">
-            <span class="risk-pill ${hasHigh ? "risk-pill-high" : "risk-pill-clarify"}">${escapeHtml(badgeLabel)}</span>
-            <span class="risk-preview">${escapeHtml(shortDate ? shortDate + " " + previewRaw : previewRaw)}</span>
-          </div>
-          <span class="risk-toggle">${isOpen ? "收起 ▴" : "详情 ▾"}</span>
-        </div>
-        <div class="risk-drawer ${hasHigh ? "" : "risk-drawer-clarify"} ${isOpen ? "open" : ""}">
-          ${itemsHtml}
-        </div>
-      `;
-    }
-
     function formatYoy(yoy) {
       if (yoy === null || yoy === undefined) return "--";
       const num = Number(yoy);
-      const sign = num > 0 ? "+" : "";
-      return `${sign}${num.toFixed(1)}%`;
+      return `${num > 0 ? "+" : ""}${num.toFixed(1)}%`;
     }
 
     function syncThresholdSelect() {
@@ -527,7 +932,6 @@
       const valStr = String(activeThresholdPct);
       const customOpt = sel.querySelector('option[data-custom="1"]');
       if (customOpt) customOpt.remove();
-
       const presets = ["5", "6", "7", "8", "9"];
       if (presets.includes(valStr)) {
         sel.value = valStr;
@@ -539,8 +943,6 @@
         sel.insertBefore(opt, sel.querySelector('option[value="custom"]'));
         sel.value = valStr;
       }
-      document.getElementById("subtitleText").textContent =
-        `A股主板 · 收盘跌幅 > ${activeThresholdPct}%`;
     }
 
     function updateBanner() {
@@ -550,14 +952,23 @@
         notes.push(`历史复盘 ${selectedDate} ${weekdayLabel(selectedDate)}`);
       }
       if (activeThresholdPct !== defaultThresholdPct) {
-        notes.push(`临时筛选 >${activeThresholdPct}%（不影响每日 14:30 尾盘精选默认 >${defaultThresholdPct}% 微信推送）`);
+        notes.push(`临时筛选 >${activeThresholdPct}%（不影响每日 14:30 尾盘精选推送）`);
       }
-      if (notes.length > 0) {
-        banner.textContent = notes.join(" · ");
-        banner.style.display = "block";
-      } else {
-        banner.style.display = "none";
-      }
+      banner.textContent = notes.join(" · ");
+      banner.style.display = notes.length > 0 ? "block" : "none";
+    }
+
+    function updateChipCounts() {
+      const total = currentStocks.length;
+      const streak = currentStocks.filter(s => s.consecutiveDropDays >= 2).length;
+      const limit = currentStocks.filter(s => s.isOneLineLimitDown).length;
+      const risk = currentStocks.filter(s => (s.riskNotices || []).length > 0).length;
+      document.getElementById("cnt-ALL").textContent = total;
+      document.getElementById("cnt-STREAK").textContent = streak;
+      document.getElementById("cnt-LIMIT").textContent = limit;
+      document.getElementById("cnt-NO_LIMIT").textContent = total - limit;
+      document.getElementById("cnt-NO_RISK").textContent = total - risk;
+      document.getElementById("cnt-HAS_RISK").textContent = risk;
     }
 
     async function loadManifest(keepDate = false) {
@@ -578,16 +989,13 @@
       const select = document.getElementById("dateSelect");
       select.innerHTML = "";
       if (tradingDates.length === 0) {
-        document.getElementById("summaryText").textContent = "暂无历史数据，请先执行 backfill 或点击刷新";
-        document.getElementById("list").innerHTML = `<div class="empty">还没有历史数据。</div>`;
+        document.getElementById("list").innerHTML = `<div class="empty">暂无历史数据。</div>`;
         return;
       }
-
       for (const d of tradingDates) {
         const opt = document.createElement("option");
         opt.value = d;
-        const cnt = dayCounts[d] ?? 0;
-        opt.textContent = `${d} ${weekdayLabel(d)} · ${cnt}只`;
+        opt.textContent = `${d} ${weekdayLabel(d)} · ${dayCounts[d] ?? 0}只`;
         select.appendChild(opt);
       }
 
@@ -610,22 +1018,19 @@
       document.getElementById("olderBtn").disabled = idx < 0 || idx >= tradingDates.length - 1;
       document.getElementById("newerBtn").disabled = idx <= 0;
       document.getElementById("latestBtn").style.display =
-        tradingDates.length > 0 && dateStr !== tradingDates[0] ? "inline-block" : "none";
+        tradingDates.length > 0 && dateStr !== tradingDates[0] ? "inline-flex" : "none";
       updateBanner();
 
-      const res = await fetch(
-        apiUrl(`/api/days/${dateStr}?threshold=${encodeURIComponent(activeThresholdPct)}`)
-      );
+      const res = await fetch(apiUrl(`/api/days/${dateStr}?threshold=${encodeURIComponent(activeThresholdPct)}`));
       if (!res.ok) {
         currentStocks = [];
+        updateChipCounts();
         renderList();
         return;
       }
       const data = await res.json();
       currentStocks = data.stocks || [];
-      const riskSummary = data.riskCount ? ` · 雷/澄清 ${data.riskCount}` : "";
-      document.getElementById("summaryText").textContent =
-        `共 ${data.total} 只 · 连跌 ${data.consecutiveCount} · 一字 ${data.oneLineCount}${riskSummary}`;
+      updateChipCounts();
       renderList();
     }
 
@@ -633,13 +1038,10 @@
       let nextVal = activeThresholdPct;
       if (value === "custom") {
         const input = window.prompt(
-          `输入临时筛选跌幅阈值（%），范围 ${minThresholdPct} ~ 20（仅影响当前网页查看，不改推送设置）：`,
+          `输入临时筛选跌幅阈值（%），范围 ${minThresholdPct} ~ 20：`,
           String(activeThresholdPct)
         );
-        if (input === null) {
-          syncThresholdSelect();
-          return;
-        }
+        if (input === null) { syncThresholdSelect(); return; }
         const parsed = Number(input.trim());
         if (!Number.isFinite(parsed) || parsed < minThresholdPct || parsed > 20) {
           showToast(`请输入 ${minThresholdPct} ~ 20 之间的数字`);
@@ -657,9 +1059,7 @@
     function stepDate(delta) {
       const idx = tradingDates.indexOf(selectedDate);
       const next = idx + delta;
-      if (next >= 0 && next < tradingDates.length) {
-        loadDay(tradingDates[next]);
-      }
+      if (next >= 0 && next < tradingDates.length) loadDay(tradingDates[next]);
     }
 
     function jumpLatest() {
@@ -681,17 +1081,19 @@
 
     function cycleSort() {
       sortMode = sortMode === "DROP" ? "STREAK" : "DROP";
-      document.getElementById("sortBtn").textContent =
-        sortMode === "DROP" ? "按跌幅" : "按连跌";
+      document.getElementById("sortBtn").textContent = sortMode === "DROP" ? "跌幅 ↓" : "连跌 ↓";
+      renderList();
+    }
+
+    function toggleRiskDrawer(code) {
+      if (expandedRiskCodes.has(code)) expandedRiskCodes.delete(code);
+      else expandedRiskCodes.add(code);
       renderList();
     }
 
     function toggleQuarterDetail(code) {
-      if (expandedCodes.has(code)) {
-        expandedCodes.delete(code);
-      } else {
-        expandedCodes.add(code);
-      }
+      if (expandedCodes.has(code)) expandedCodes.delete(code);
+      else expandedCodes.add(code);
       const drawer = document.getElementById(`fin-drawer-${code}`);
       const toggle = document.getElementById(`fin-toggle-${code}`);
       if (drawer && toggle) {
@@ -712,48 +1114,76 @@
       return true;
     }
 
+    function renderRiskSection(s) {
+      const notices = s.riskNotices || [];
+      if (!notices.length) return "";
+      const hasHigh = notices.some(n => n.level === "high");
+      const first = notices[0];
+      const cats = [...new Set(notices.map(n => n.category))];
+      const shortDate = (first.date || "").slice(5);
+      const previewRaw = first.excerpt ? first.excerpt : cleanNoticeTitle(first.title, s.name);
+      const isOpen = expandedRiskCodes.has(s.code);
+
+      const itemsHtml = notices.map((n, idx) => {
+        const isHigh = n.level === "high";
+        const pillCls = isHigh ? "risk-pill-high" : "risk-pill-clarify";
+        const isEastmoneyNotice = typeof n.artCode === "string" && /^AN[0-9A-Za-z_]{6,40}$/.test(n.artCode);
+        const linkHtml = isEastmoneyNotice
+          ? `<button type="button" class="risk-link" onclick="openNoticeModal('${escapeHtml(s.code)}', ${idx})">原文 &rsaquo;</button>`
+          : (n.url
+              ? `<a class="risk-link" href="${escapeHtml(n.url)}" target="_blank" rel="noopener noreferrer" referrerpolicy="no-referrer">原文 &rsaquo;</a>`
+              : "");
+        const titleText = escapeHtml(cleanNoticeTitle(n.title, s.name));
+        const bodyHtml = n.excerpt
+          ? `<div class="risk-excerpt">${escapeHtml(n.excerpt)}</div><div class="risk-title-muted">${titleText}</div>`
+          : `<div class="risk-title">${titleText}</div>`;
+        return `
+          <div class="risk-item">
+            <div class="risk-item-head">
+              <div class="risk-item-meta">
+                <span class="risk-pill ${pillCls}">${escapeHtml(n.category)}</span>
+                <span class="num">${escapeHtml(n.date)}</span>
+              </div>
+              ${linkHtml}
+            </div>
+            ${bodyHtml}
+          </div>
+        `;
+      }).join("");
+
+      return `
+        <div class="sub-row" onclick="toggleRiskDrawer('${s.code}')">
+          <div class="sub-left">
+            <span class="risk-pill ${hasHigh ? "risk-pill-high" : "risk-pill-clarify"}">${escapeHtml(cats.join(" · "))}</span>
+            <span class="sub-text num">${escapeHtml(shortDate ? shortDate + " " + previewRaw : previewRaw)}</span>
+          </div>
+          <span class="sub-toggle">${isOpen ? "收起 ▴" : "详情 ▾"}</span>
+        </div>
+        <div class="risk-drawer ${isOpen ? "open" : ""}">${itemsHtml}</div>
+      `;
+    }
+
     function renderFinSection(s) {
       const qs = s.quarters || [];
       if (qs.length === 0) return "";
       const latest = s.latestQuarter || qs[0];
       const isOpen = expandedCodes.has(s.code);
-      const dotsHtml = qs
-        .map(q => `<span class="dot dot-${q.status}" title="${q.period}"></span>`)
-        .join("");
-      const latestYoy = formatYoy(latest.yoyPct);
-      const latestSummary = `${latest.period} 单季 ${latest.netProfitText} (${latestYoy})`;
-
-      // Already ordered newest -> oldest (leftmost dot = top row = most recent quarter)
-      const rowsHtml = qs.map(q => {
-        const yoyText = formatYoy(q.yoyPct);
-        const yoyClass = q.yoyPct === null || q.yoyPct === undefined
-          ? ""
-          : (Number(q.yoyPct) > 0 ? "yoy-pos" : "yoy-neg");
-        return `
-          <tr>
-            <td><span class="dot dot-${q.status}" style="margin-right:5px;vertical-align:middle;"></span>${q.period}</td>
-            <td class="num">${q.netProfitText}</td>
-            <td class="num ${yoyClass}">${yoyText}</td>
-          </tr>
-        `;
-      }).join("");
+      const dotsHtml = qs.map(q => `<span class="dot dot-${q.status}" title="${q.period}"></span>`).join("");
+      const latestSummary = `${latest.period} 单季 ${latest.netProfitText} (${formatYoy(latest.yoyPct)})`;
 
       const cum = s.latestCumulative;
       let cumHtml = "";
       if (cum) {
         const cYoyText = formatYoy(cum.yoyPct);
-        const cYoyClass = cum.yoyPct === null || cum.yoyPct === undefined
-          ? ""
-          : (Number(cum.yoyPct) > 0 ? "yoy-pos" : "yoy-neg");
-        const cTag = cum.isAnnual ? "全年" : "累计";
+        const cYoyClass = cum.yoyPct === null || cum.yoyPct === undefined ? "" : (Number(cum.yoyPct) > 0 ? "yoy-pos" : "yoy-neg");
         cumHtml = `
           <div class="fin-cum-row">
             <span class="fin-cum-left">
               <span class="dot dot-${cum.status}"></span>
               <span>${escapeHtml(cum.period)}</span>
-              <span class="fin-cum-tag">${cTag}</span>
+              <span class="fin-cum-tag">${cum.isAnnual ? "全年" : "累计"}</span>
             </span>
-            <span class="fin-cum-right">
+            <span class="fin-cum-right num">
               <span class="fin-cum-profit">${escapeHtml(cum.netProfitText)}</span>
               <span class="${cYoyClass}">${cYoyText}</span>
             </span>
@@ -761,29 +1191,36 @@
         `;
       }
 
+      const rowsHtml = qs.map(q => {
+        const yoyClass = q.yoyPct === null || q.yoyPct === undefined ? "" : (Number(q.yoyPct) > 0 ? "yoy-pos" : "yoy-neg");
+        return `
+          <tr>
+            <td><span class="dot dot-${q.status}" style="margin-right:6px;vertical-align:middle;"></span>${q.period}</td>
+            <td class="r profit num">${q.netProfitText}</td>
+            <td class="r num ${yoyClass}">${formatYoy(q.yoyPct)}</td>
+          </tr>
+        `;
+      }).join("");
+
       return `
-        <div class="fin-bar" onclick="toggleQuarterDetail('${s.code}')">
-          <div class="fin-summary">
+        <div class="sub-row" onclick="toggleQuarterDetail('${s.code}')">
+          <div class="sub-left">
             <span class="dots">${dotsHtml}</span>
-            <span class="fin-latest-text">${latestSummary}</span>
+            <span class="sub-text num">${latestSummary}</span>
           </div>
-          <span id="fin-toggle-${s.code}" class="fin-toggle">${isOpen ? "收起 ▴" : "财报 ▾"}</span>
+          <span id="fin-toggle-${s.code}" class="sub-toggle">${isOpen ? "收起 ▴" : "财报 ▾"}</span>
         </div>
         <div id="fin-drawer-${s.code}" class="fin-drawer ${isOpen ? "open" : ""}">
           ${cumHtml}
           <table class="fin-table">
             <thead>
-              <tr>
-                <th>单季度</th>
-                <th class="num">归母净利润</th>
-                <th class="num">同比</th>
-              </tr>
+              <tr><th>单季度</th><th class="r">归母净利润</th><th class="r">同比</th></tr>
             </thead>
             <tbody>${rowsHtml}</tbody>
           </table>
           <div class="fin-footnote">
             <span>绿盈增 · 黄盈降 · 红亏损（新→旧）</span>
-            <span>截至 ${selectedDate}</span>
+            <span class="num">截至 ${selectedDate}</span>
           </div>
         </div>
       `;
@@ -792,10 +1229,12 @@
     function renderList() {
       const q = document.getElementById("searchInput").value.trim().toLowerCase();
       let items = currentStocks.filter(s => {
+        const hasRisk = (s.riskNotices || []).length > 0;
         if (currentFilter === "STREAK" && s.consecutiveDropDays < 2) return false;
         if (currentFilter === "LIMIT" && !s.isOneLineLimitDown) return false;
         if (currentFilter === "NO_LIMIT" && s.isOneLineLimitDown) return false;
-        if (currentFilter === "NO_RISK" && (s.riskNotices || []).length > 0) return false;
+        if (currentFilter === "NO_RISK" && hasRisk) return false;
+        if (currentFilter === "HAS_RISK" && !hasRisk) return false;
         if (!matchesFinFilter(s)) return false;
         if (q && !s.code.includes(q) && !s.name.toLowerCase().includes(q)) return false;
         return true;
@@ -817,26 +1256,21 @@
       listEl.innerHTML = items.map(s => {
         const url = `https://m.10jqka.com.cn/stockpage/hs_${s.code}/`;
         const tags = [];
-        if (s.consecutiveDropDays >= 2) {
-          tags.push(`<span class="tag tag-streak">连续${s.consecutiveDropDays}天</span>`);
-        }
-        if (s.isOneLineLimitDown) {
-          tags.push(`<span class="tag tag-limit">一字跌停</span>`);
-        }
+        if (s.consecutiveDropDays >= 2) tags.push(`<span class="tag tag-streak">连续${s.consecutiveDropDays}天</span>`);
+        if (s.isOneLineLimitDown) tags.push(`<span class="tag tag-limit">一字跌停</span>`);
         return `
           <div class="card">
             <a class="card-main" href="${url}">
-              <div>
+              <div class="card-left">
                 <div class="stock-top">
-                  <span class="stock-name">${s.name}</span>
-                  <span class="ex-badge">${s.exchange === "SH" ? "沪" : "深"}</span>
-                  <span class="stock-code">${s.code}</span>
+                  <span class="stock-name">${escapeHtml(s.name)}</span>
+                  <span class="stock-meta num">${s.exchange === "SH" ? "SH" : "SZ"} ${s.code}</span>
                 </div>
                 ${tags.length ? `<div class="tags">${tags.join("")}</div>` : ""}
               </div>
-              <div class="right">
-                <div class="pct">${Number(s.pctChg).toFixed(2)}%</div>
-                <div class="ths-hint">收 ${Number(s.close).toFixed(2)} · 同花顺 &rsaquo;</div>
+              <div class="card-right">
+                <div class="pct num">${Number(s.pctChg).toFixed(2)}%</div>
+                <div class="close-hint num">收 ${Number(s.close).toFixed(2)} &rsaquo;</div>
               </div>
             </a>
             ${renderRiskSection(s)}
@@ -849,14 +1283,13 @@
     async function triggerToday() {
       const btn = document.getElementById("refreshBtn");
       btn.disabled = true;
-      btn.textContent = "拉取中...";
+      btn.textContent = "…";
       try {
         const res = await fetch(apiUrl("/api/trigger-today?push=false&ignore_date_mismatch=true"), { method: "POST" });
         const data = await res.json();
         if (!res.ok) throw new Error(data.detail || "拉取失败");
         await loadManifest(false);
-        const count = dayCounts[data.tradeDate] ?? currentStocks.length;
-        showToast(`已更新 ${data.tradeDate}（>${activeThresholdPct}% 共 ${count} 只）`);
+        showToast(`已更新 ${data.tradeDate}`);
       } catch (e) {
         showToast("刷新失败：" + e.message);
       } finally {
@@ -865,17 +1298,12 @@
       }
     }
 
-    const noticeDetailCache = new Map();
-
     function onNoticeMaskClick(event) {
-      if (event.target && event.target.id === "noticeModal") {
-        closeNoticeModal();
-      }
+      if (event.target && event.target.id === "noticeModal") closeNoticeModal();
     }
 
     function closeNoticeModal() {
-      const modal = document.getElementById("noticeModal");
-      if (modal) modal.classList.remove("open");
+      document.getElementById("noticeModal").classList.remove("open");
       document.body.style.overflow = "";
     }
 
@@ -894,7 +1322,7 @@
       }
 
       if (paras.length === 0) {
-        const msg = detail.error || "暂未提取到公告纯文字正文，可点击右下角用浏览器打开官方 PDF 查看。";
+        const msg = detail.error || "暂未提取到纯文字正文，可点击右下角用浏览器打开官方 PDF。";
         bodyEl.innerHTML = `<h3 id="noticeModalTitle" class="modal-title">${escapeHtml(titleText)}</h3><div class="modal-status">${escapeHtml(msg)}</div>`;
         footNote.textContent = "未能加载纯文字正文";
         return;
@@ -918,13 +1346,11 @@
       const metaEl = document.getElementById("noticeModalMeta");
       const bodyEl = document.getElementById("noticeModalBody");
       const pdfLink = document.getElementById("noticeModalPdfLink");
-      const footNote = document.getElementById("noticeModalFootNote");
       const pillCls = notice.level === "high" ? "risk-pill-high" : "risk-pill-clarify";
 
-      metaEl.innerHTML = `<span class="risk-pill ${pillCls}">${escapeHtml(notice.category)}</span><span>${escapeHtml(stock.name)} · ${escapeHtml(notice.date || "")}</span>`;
+      metaEl.innerHTML = `<span class="risk-pill ${pillCls}">${escapeHtml(notice.category)}</span><span class="num">${escapeHtml(stock.name)} · ${escapeHtml(notice.date || "")}</span>`;
       pdfLink.style.display = notice.url ? "inline" : "none";
       if (notice.url) pdfLink.href = notice.url;
-      footNote.textContent = "站内直读 · 无需离开微信";
       modal.classList.add("open");
       document.body.style.overflow = "hidden";
 
@@ -935,14 +1361,10 @@
 
       bodyEl.innerHTML = `<h3 id="noticeModalTitle" class="modal-title">${escapeHtml(cleanNoticeTitle(notice.title, stock.name))}</h3><div class="modal-status">正在加载正文...</div>`;
       try {
-        const res = await fetch(
-          apiUrl(`/api/notices/${encodeURIComponent(notice.artCode)}?code=${encodeURIComponent(stock.code)}`)
-        );
+        const res = await fetch(apiUrl(`/api/notices/${encodeURIComponent(notice.artCode)}?code=${encodeURIComponent(stock.code)}`));
         const detail = await res.json();
         if (!res.ok) throw new Error(detail.detail || `HTTP ${res.status}`);
-        if ((detail.paragraphs || []).length > 0) {
-          noticeDetailCache.set(notice.artCode, detail);
-        }
+        if ((detail.paragraphs || []).length > 0) noticeDetailCache.set(notice.artCode, detail);
         renderNoticeDetail(notice, stock.name, detail);
       } catch (e) {
         renderNoticeDetail(notice, stock.name, {
@@ -954,10 +1376,11 @@
       }
     }
 
-    document.addEventListener("keydown", (e) => {
+    document.addEventListener("keydown", e => {
       if (e.key === "Escape") closeNoticeModal();
     });
 
+    initTheme();
     const urlThreshold = Number(params.get("threshold"));
     if (Number.isFinite(urlThreshold) && urlThreshold >= 5 && urlThreshold <= 20) {
       activeThresholdPct = urlThreshold;

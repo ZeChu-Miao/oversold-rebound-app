@@ -335,11 +335,8 @@ class FastApiEndpointTests(unittest.TestCase):
             self.assertIn("超跌主板", page.text)
             self.assertIn('name="referrer" content="no-referrer"', page.text)
             self.assertIn('referrerpolicy="no-referrer"', page.text)
-
-            self.assertEqual(client.get("/preview").status_code, 401)
-            preview = client.get("/preview?token=secret123")
-            self.assertEqual(preview.status_code, 200)
-            self.assertIn("新版预览", preview.text)
+            self.assertIn("data-theme", page.text)
+            self.assertNotIn("新版预览", page.text)
 
             # Default manifest slices at >7%: 12-10 has 0 stocks, 12-11 has 1 stock
             manifest7 = client.get("/api/manifest?token=secret123").json()

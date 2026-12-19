@@ -214,6 +214,10 @@ def create_app(config: Optional[ServerConfig] = None) -> FastAPI:
     def review_page() -> FileResponse:
         return FileResponse(STATIC_DIR / "index.html")
 
+    @app.get("/preview", response_class=HTMLResponse, dependencies=[Depends(verify_access)])
+    def review_page_preview() -> FileResponse:
+        return FileResponse(STATIC_DIR / "preview.html")
+
     @app.get("/api/manifest", dependencies=[Depends(verify_access)])
     def api_manifest(
         threshold: Optional[float] = Query(default=None),

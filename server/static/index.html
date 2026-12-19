@@ -183,6 +183,7 @@
     .risk-item-meta { display: flex; align-items: center; gap: 6px; font-size: 11px; color: var(--muted); }
     .risk-link {
       font-size: 11px; color: var(--banner-fg); text-decoration: none; font-weight: 500; white-space: nowrap;
+      background: none; border: none; padding: 0; cursor: pointer; font-family: inherit;
     }
     .risk-excerpt {
       font-size: 12px; color: #1e293b; line-height: 1.5;
@@ -268,6 +269,62 @@
       background: rgba(15, 23, 42, 0.88); color: #fff; padding: 8px 14px;
       border-radius: 8px; font-size: 12px; display: none; z-index: 20;
     }
+
+    /* In-page notice reader modal (keeps reading inside WeChat without leaving the app) */
+    .modal-mask {
+      position: fixed; inset: 0; z-index: 50;
+      background: rgba(15, 23, 42, 0.48);
+      display: none; align-items: flex-end; justify-content: center;
+    }
+    .modal-mask.open { display: flex; }
+    .modal-sheet {
+      width: 100%; max-width: 680px; height: 88vh;
+      background: #fff; border-radius: 16px 16px 0 0;
+      display: flex; flex-direction: column; overflow: hidden;
+      box-shadow: 0 -8px 28px rgba(15, 23, 42, 0.18);
+    }
+    .modal-head {
+      display: flex; justify-content: space-between; align-items: center; gap: 10px;
+      padding: 12px 16px; border-bottom: 1px solid var(--border); flex-shrink: 0;
+      background: #fff;
+    }
+    .modal-head-meta {
+      display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--muted);
+      min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+    }
+    .modal-close {
+      border: 1px solid var(--border); background: #f8fafc; color: #334155;
+      border-radius: 8px; padding: 5px 10px; font-size: 12px; font-weight: 500;
+      cursor: pointer; flex-shrink: 0;
+    }
+    .modal-body {
+      flex: 1; overflow-y: auto; -webkit-overflow-scrolling: touch;
+      padding: 16px 16px 24px;
+    }
+    .modal-title {
+      font-size: 15.5px; font-weight: 700; line-height: 1.5; color: var(--text);
+      margin: 0 0 12px;
+    }
+    .modal-para {
+      font-size: 13.5px; line-height: 1.78; color: #1e293b;
+      margin: 0 0 10px; word-break: break-word;
+    }
+    .modal-status {
+      padding: 36px 12px; text-align: center; font-size: 13px; color: var(--muted);
+    }
+    .modal-note {
+      margin-top: 12px; padding: 8px 10px; border-radius: 8px;
+      background: #f8fafc; color: var(--muted); font-size: 12px; line-height: 1.5;
+    }
+    .modal-foot {
+      padding: 10px 16px calc(10px + env(safe-area-inset-bottom));
+      border-top: 1px solid var(--border); background: #fafbfd;
+      display: flex; justify-content: space-between; align-items: center; gap: 8px;
+      flex-shrink: 0; font-size: 12px; color: var(--muted);
+    }
+    .modal-pdf-link {
+      color: var(--banner-fg); text-decoration: none; font-weight: 500; white-space: nowrap;
+    }
   </style>
 </head>
 <body>
@@ -325,6 +382,21 @@
     <div id="list" class="list"></div>
   </div>
   <div id="toast" class="toast"></div>
+  <div id="noticeModal" class="modal-mask" onclick="onNoticeMaskClick(event)">
+    <div class="modal-sheet" role="dialog" aria-modal="true" aria-labelledby="noticeModalTitle">
+      <div class="modal-head">
+        <div id="noticeModalMeta" class="modal-head-meta">公告正文</div>
+        <button type="button" class="modal-close" onclick="closeNoticeModal()">关闭</button>
+      </div>
+      <div id="noticeModalBody" class="modal-body">
+        <div class="modal-status">正在加载正文...</div>
+      </div>
+      <div class="modal-foot">
+        <span id="noticeModalFootNote">站内直读 · 无需离开微信</span>
+        <a id="noticeModalPdfLink" class="modal-pdf-link" href="#" target="_blank" rel="noopener noreferrer" referrerpolicy="no-referrer" style="display:none;">浏览器打开 PDF &rsaquo;</a>
+      </div>
+    </div>
+  </div>
 
   <script>
     const params = new URLSearchParams(window.location.search);
@@ -402,12 +474,15 @@
         : cleanNoticeTitle(first.title, s.name);
       const isOpen = expandedRiskCodes.has(s.code);
 
-      const itemsHtml = notices.map(n => {
+      const itemsHtml = notices.map((n, idx) => {
         const isHigh = n.level === "high";
         const pillCls = isHigh ? "risk-pill-high" : "risk-pill-clarify";
-        const linkHtml = n.url
-          ? `<a class="risk-link" href="${escapeHtml(n.url)}" target="_blank" rel="noopener noreferrer" referrerpolicy="no-referrer">原文 &rsaquo;</a>`
-          : "";
+        const isEastmoneyNotice = typeof n.artCode === "string" && /^AN[0-9A-Za-z_]{6,40}$/.test(n.artCode);
+        const linkHtml = isEastmoneyNotice
+          ? `<button type="button" class="risk-link" onclick="openNoticeModal('${escapeHtml(s.code)}', ${idx})">原文 &rsaquo;</button>`
+          : (n.url
+              ? `<a class="risk-link" href="${escapeHtml(n.url)}" target="_blank" rel="noopener noreferrer" referrerpolicy="no-referrer">原文 &rsaquo;</a>`
+              : "");
         const titleText = escapeHtml(cleanNoticeTitle(n.title, s.name));
         const bodyHtml = n.excerpt
           ? `<div class="risk-excerpt">${escapeHtml(n.excerpt)}</div><div class="risk-title-muted">${titleText}</div>`
@@ -789,6 +864,99 @@
         btn.textContent = "刷新";
       }
     }
+
+    const noticeDetailCache = new Map();
+
+    function onNoticeMaskClick(event) {
+      if (event.target && event.target.id === "noticeModal") {
+        closeNoticeModal();
+      }
+    }
+
+    function closeNoticeModal() {
+      const modal = document.getElementById("noticeModal");
+      if (modal) modal.classList.remove("open");
+      document.body.style.overflow = "";
+    }
+
+    function renderNoticeDetail(notice, stockName, detail) {
+      const bodyEl = document.getElementById("noticeModalBody");
+      const pdfLink = document.getElementById("noticeModalPdfLink");
+      const footNote = document.getElementById("noticeModalFootNote");
+      const titleText = cleanNoticeTitle(detail.title || notice.title || "", stockName);
+      const paras = detail.paragraphs || [];
+
+      if (detail.pdfUrl) {
+        pdfLink.href = detail.pdfUrl;
+        pdfLink.style.display = "inline";
+      } else {
+        pdfLink.style.display = "none";
+      }
+
+      if (paras.length === 0) {
+        const msg = detail.error || "暂未提取到公告纯文字正文，可点击右下角用浏览器打开官方 PDF 查看。";
+        bodyEl.innerHTML = `<h3 id="noticeModalTitle" class="modal-title">${escapeHtml(titleText)}</h3><div class="modal-status">${escapeHtml(msg)}</div>`;
+        footNote.textContent = "未能加载纯文字正文";
+        return;
+      }
+
+      const parasHtml = paras.map(p => `<p class="modal-para">${escapeHtml(p)}</p>`).join("");
+      const truncatedNote = detail.truncated
+        ? `<div class="modal-note">公告共 ${Number(detail.pageCount || 0)} 页，此处展示前 5 页；如需完整版请点击右下角「浏览器打开 PDF」。</div>`
+        : "";
+      bodyEl.innerHTML = `<h3 id="noticeModalTitle" class="modal-title">${escapeHtml(titleText)}</h3>${parasHtml}${truncatedNote}`;
+      bodyEl.scrollTop = 0;
+      footNote.textContent = "站内直读 · 无需离开微信";
+    }
+
+    async function openNoticeModal(stockCode, noticeIdx) {
+      const stock = currentStocks.find(item => item.code === stockCode);
+      const notice = stock && stock.riskNotices ? stock.riskNotices[noticeIdx] : null;
+      if (!notice || !notice.artCode) return;
+
+      const modal = document.getElementById("noticeModal");
+      const metaEl = document.getElementById("noticeModalMeta");
+      const bodyEl = document.getElementById("noticeModalBody");
+      const pdfLink = document.getElementById("noticeModalPdfLink");
+      const footNote = document.getElementById("noticeModalFootNote");
+      const pillCls = notice.level === "high" ? "risk-pill-high" : "risk-pill-clarify";
+
+      metaEl.innerHTML = `<span class="risk-pill ${pillCls}">${escapeHtml(notice.category)}</span><span>${escapeHtml(stock.name)} · ${escapeHtml(notice.date || "")}</span>`;
+      pdfLink.style.display = notice.url ? "inline" : "none";
+      if (notice.url) pdfLink.href = notice.url;
+      footNote.textContent = "站内直读 · 无需离开微信";
+      modal.classList.add("open");
+      document.body.style.overflow = "hidden";
+
+      if (noticeDetailCache.has(notice.artCode)) {
+        renderNoticeDetail(notice, stock.name, noticeDetailCache.get(notice.artCode));
+        return;
+      }
+
+      bodyEl.innerHTML = `<h3 id="noticeModalTitle" class="modal-title">${escapeHtml(cleanNoticeTitle(notice.title, stock.name))}</h3><div class="modal-status">正在加载正文...</div>`;
+      try {
+        const res = await fetch(
+          apiUrl(`/api/notices/${encodeURIComponent(notice.artCode)}?code=${encodeURIComponent(stock.code)}`)
+        );
+        const detail = await res.json();
+        if (!res.ok) throw new Error(detail.detail || `HTTP ${res.status}`);
+        if ((detail.paragraphs || []).length > 0) {
+          noticeDetailCache.set(notice.artCode, detail);
+        }
+        renderNoticeDetail(notice, stock.name, detail);
+      } catch (e) {
+        renderNoticeDetail(notice, stock.name, {
+          title: notice.title,
+          paragraphs: [],
+          pdfUrl: notice.url || "",
+          error: "正文加载失败（" + e.message + "），可稍后重试或用浏览器打开 PDF。",
+        });
+      }
+    }
+
+    document.addEventListener("keydown", (e) => {
+      if (e.key === "Escape") closeNoticeModal();
+    });
 
     const urlThreshold = Number(params.get("threshold"));
     if (Number.isFinite(urlThreshold) && urlThreshold >= 5 && urlThreshold <= 20) {

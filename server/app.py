@@ -20,8 +20,11 @@ from pipeline.src.financials import (
     load_financials_store,
 )
 from pipeline.src.risk_notices import (
+    EASTMONEY_ART_CODE_RE,
     attach_risk_notices_to_stocks,
+    fetch_notice_detail,
     invalidate_risk_cache_for_date,
+    notice_detail_url,
 )
 from pipeline.src.storage import (
     count_days_for_threshold,
@@ -286,6 +289,30 @@ def create_app(config: Optional[ServerConfig] = None) -> FastAPI:
             "riskCount": sum(1 for s in stocks if s.get("riskNotices")),
             "stocks": stocks,
         }
+
+    @app.get("/api/notices/{art_code}", dependencies=[Depends(verify_access)])
+    def api_notice_detail(
+        art_code: str,
+        code: str = Query(default=""),
+    ) -> Dict[str, object]:
+        clean_art = art_code.strip()
+        if not EASTMONEY_ART_CODE_RE.match(clean_art):
+            raise HTTPException(status_code=400, detail="Invalid notice art_code")
+        try:
+            return fetch_notice_detail(clean_art, code=code.strip())
+        except Exception as exc:
+            logger.warning("Failed loading notice detail %s: %s", clean_art, exc)
+            return {
+                "artCode": clean_art,
+                "title": "",
+                "noticeDate": "",
+                "stockName": "",
+                "paragraphs": [],
+                "pdfUrl": notice_detail_url(code.strip() or "000000", clean_art),
+                "pageCount": 0,
+                "truncated": False,
+                "error": "正文加载失败，可稍后重试或用浏览器打开 PDF",
+            }
 
     @app.post("/api/trigger-today", dependencies=[Depends(verify_access)])
     def api_trigger_today(

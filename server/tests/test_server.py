@@ -593,6 +593,35 @@ class FastApiEndpointTests(unittest.TestCase):
                 self.assertEqual(stock["latestCumulative"]["netProfitText"], "2.65亿")
                 self.assertAlmostEqual(stock["latestCumulative"]["yoyPct"], -9.81, places=2)
 
+    def test_api_notice_detail_auth_validation_and_payload(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            client = TestClient(create_app(make_test_config(Path(tmp))))
+            # Requires token
+            self.assertEqual(client.get("/api/notices/AN202612171832838001").status_code, 401)
+            # Rejects invalid art_code
+            self.assertEqual(
+                client.get("/api/notices/BAD_ID", params={"token": "secret123"}).status_code,
+                400,
+            )
+            fake_detail = {
+                "artCode": "AN202612171832838001",
+                "title": "金科股份:风险提示",
+                "noticeDate": "2026-12-18",
+                "stockName": "金科股份",
+                "paragraphs": ["第一段", "第二段"],
+                "pdfUrl": "https://pdf.dfcfw.com/pdf/H2_AN202612171832838001_1.pdf",
+                "pageCount": 1,
+                "truncated": False,
+            }
+            with patch("server.app.fetch_notice_detail", return_value=fake_detail) as m_detail:
+                resp = client.get(
+                    "/api/notices/AN202612171832838001",
+                    params={"code": "000656", "token": "secret123"},
+                )
+                self.assertEqual(resp.status_code, 200)
+                self.assertEqual(resp.json()["paragraphs"], ["第一段", "第二段"])
+                m_detail.assert_called_once_with("AN202612171832838001", code="000656")
+
 
 if __name__ == "__main__":
     unittest.main()

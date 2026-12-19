@@ -54,6 +54,10 @@ SINA_CONTENT_DIV_RE = re.compile(r'<div[^>]+id=["\']content["\'][^>]*>(.*?)</div
 
 _cache_lock = threading.Lock()
 _mem_cache: Dict[str, object] = {"mtime": -1.0, "bodyCache": {}, "dayCache": {}}
+_detail_cache_lock = threading.Lock()
+_detail_cache: Dict[str, Dict[str, object]] = {}
+DETAIL_CACHE_MAX_ITEMS = 200
+EASTMONEY_ART_CODE_RE = re.compile(r"^AN[0-9A-Za-z_]{6,40}$")
 
 # Priority order for sorting risk items (most severe first)
 CATEGORY_PRIORITY: Dict[str, int] = {
@@ -754,6 +758,81 @@ def _fetch_stock_dongmi_qa(
 def _fetch_notice_body(art_code: str, timeout: float = 8.0) -> str:
     """Backward-compatible single-art body fetch helper (used by unit tests)."""
     return _fetch_notice_body_eastmoney(art_code, timeout=timeout)
+
+
+def fetch_notice_detail(
+    art_code: str,
+    code: str = "",
+    timeout: float = 10.0,
+    max_pages: int = 5,
+) -> Dict[str, object]:
+    """
+    Fetch and format an Eastmoney announcement's full text for the in-page mobile reader
+    (stays completely inside WeChat without triggering external browser/PDF prompts).
+    """
+    clean_art = (art_code or "").strip()
+    if not EASTMONEY_ART_CODE_RE.match(clean_art):
+        raise ValueError(f"Invalid notice art_code: {art_code}")
+
+    with _detail_cache_lock:
+        cached = _detail_cache.get(clean_art)
+        if cached is not None:
+            return dict(cached)
+
+    first_payload = _get_json_with_retry(
+        EASTMONEY_NOTICE_BODY_URL,
+        params={"art_code": clean_art, "client_source": "web", "page_index": "1"},
+        timeout=timeout,
+        retries=2,
+    )
+    data = first_payload.get("data") or {}
+    raw_pages: List[str] = [str(data.get("notice_content") or "")]
+    try:
+        total_pages = int(data.get("page_size") or 1)
+    except (TypeError, ValueError):
+        total_pages = 1
+
+    pages_to_fetch = min(max(total_pages, 1), max_pages)
+    for page_idx in range(2, pages_to_fetch + 1):
+        try:
+            payload = _get_json_with_retry(
+                EASTMONEY_NOTICE_BODY_URL,
+                params={"art_code": clean_art, "client_source": "web", "page_index": str(page_idx)},
+                timeout=timeout,
+                retries=2,
+            )
+            page_text = str(((payload.get("data") or {}).get("notice_content") or ""))
+            if page_text:
+                raw_pages.append(page_text)
+        except Exception as exc:
+            logger.warning("Failed fetching page %d of notice %s: %s", page_idx, clean_art, exc)
+            break
+
+    merged_raw = "\n".join(p for p in raw_pages if p.strip())
+    normalized = _normalize_notice_text(merged_raw)
+    paragraphs = [p.strip() for p in normalized.split("\n") if p.strip()]
+
+    pdf_url = str(data.get("attach_url_web") or data.get("attach_url") or "").strip()
+    if not pdf_url:
+        pdf_url = notice_detail_url(code or "000000", clean_art)
+
+    result: Dict[str, object] = {
+        "artCode": clean_art,
+        "title": str(data.get("notice_title") or "").strip(),
+        "noticeDate": str(data.get("notice_date") or "").strip()[:10],
+        "stockName": str(data.get("short_name") or "").strip(),
+        "paragraphs": paragraphs,
+        "pdfUrl": pdf_url,
+        "pageCount": total_pages,
+        "truncated": total_pages > pages_to_fetch,
+    }
+
+    if paragraphs:
+        with _detail_cache_lock:
+            if len(_detail_cache) >= DETAIL_CACHE_MAX_ITEMS:
+                _detail_cache.pop(next(iter(_detail_cache)), None)
+            _detail_cache[clean_art] = dict(result)
+    return result
 
 
 def _dedupe_stock_risks(items: List[Dict[str, object]]) -> List[Dict[str, object]]:

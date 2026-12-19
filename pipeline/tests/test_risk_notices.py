@@ -10,6 +10,7 @@ from pipeline.src.risk_notices import (
     classify_title_risk,
     extract_body_clarification_excerpts,
     extract_body_delisting_excerpts,
+    fetch_notice_detail,
     invalidate_risk_cache_for_date,
     is_abnormal_or_risk_notice,
     is_qa_clarification,
@@ -340,6 +341,39 @@ class RiskNoticesTests(unittest.TestCase):
                 notices[1]["url"],
                 "https://vip.stock.finance.sina.com.cn/corp/view/qa.php?id=1",
             )
+
+    def test_fetch_notice_detail_merges_pages_normalizes_and_validates(self) -> None:
+        with self.assertRaises(ValueError):
+            fetch_notice_detail("QA_BAD_ID")
+
+        def fake_get_json(url, params, timeout=8.0, retries=3):
+            if params["page_index"] == "1":
+                return {
+                    "data": {
+                        "notice_title": "金科股份:风险提示公告",
+                        "notice_date": "2026-12-18 00:00:00",
+                        "short_name": "金科股份",
+                        "notice_content": "重要提示：\n\n  1、连续十七个交易日\n收盘价低于 1 元。",
+                        "page_size": 2,
+                        "attach_url_web": "https://pdf.dfcfw.com/pdf/H2_AN_TEST_DETAIL_1.pdf",
+                    }
+                }
+            return {"data": {"notice_content": "二、公司后续安排。\n\n敬请投资者注意风险。"}}
+
+        with patch("pipeline.src.risk_notices._get_json_with_retry", side_effect=fake_get_json) as m_get:
+            detail1 = fetch_notice_detail("AN_TEST_DETAIL", code="000656")
+            self.assertEqual(detail1["title"], "金科股份:风险提示公告")
+            self.assertEqual(detail1["noticeDate"], "2026-12-18")
+            self.assertEqual(detail1["pdfUrl"], "https://pdf.dfcfw.com/pdf/H2_AN_TEST_DETAIL_1.pdf")
+            self.assertFalse(detail1["truncated"])
+            self.assertEqual(len(detail1["paragraphs"]), 4)
+            self.assertIn("连续十七个交易日收盘价低于1元。", detail1["paragraphs"][1])
+            self.assertEqual(m_get.call_count, 2)
+
+            # Second lookup hits in-memory detail cache
+            detail2 = fetch_notice_detail("AN_TEST_DETAIL", code="000656")
+            self.assertEqual(detail2["title"], detail1["title"])
+            self.assertEqual(m_get.call_count, 2)
 
 
 if __name__ == "__main__":

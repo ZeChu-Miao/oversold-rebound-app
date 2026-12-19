@@ -142,9 +142,20 @@ def risk_cache_path(data_dir: Path) -> Path:
 
 
 def notice_detail_url(code: str, art_code: str) -> str:
+    """Direct official PDF link so mobile WeChat opens the filing without Eastmoney's broken H5 redirect."""
     if not code or not art_code:
         return ""
-    return f"https://data.eastmoney.com/notices/detail/{code}/{art_code}.html"
+    return f"https://pdf.dfcfw.com/pdf/H2_{art_code}_1.pdf"
+
+
+def _normalize_notice_item_url(code: str, item: Mapping[str, object]) -> Dict[str, object]:
+    url = str(item.get("url") or "")
+    art_code = str(item.get("artCode") or "")
+    if art_code and "data.eastmoney.com/notices/detail/" in url:
+        upgraded = dict(item)
+        upgraded["url"] = notice_detail_url(code, art_code)
+        return upgraded
+    return dict(item)
 
 
 def classify_title_risk(title: str, columns: Sequence[str] = ()) -> Optional[Tuple[str, str]]:
@@ -815,7 +826,10 @@ def fetch_risk_notices_for_date(
                 is_fresh = (trade_date < today_iso) or ((now_ts - fetched_ts) < TODAY_CACHE_TTL_SECONDS)
             if is_fresh and set(unique_codes).issubset(cached_codes):
                 by_code = cached_day.get("byCode") or {}
-                return {c: list(by_code.get(c, [])) for c in unique_codes}
+                return {
+                    c: [_normalize_notice_item_url(c, it) for it in by_code.get(c, [])]
+                    for c in unique_codes
+                }
 
     anchor = date.fromisoformat(trade_date)
     begin_date = (anchor - timedelta(days=lookback_days)).isoformat()

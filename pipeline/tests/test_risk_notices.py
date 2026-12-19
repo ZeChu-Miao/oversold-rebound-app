@@ -13,6 +13,8 @@ from pipeline.src.risk_notices import (
     invalidate_risk_cache_for_date,
     is_abnormal_or_risk_notice,
     is_qa_clarification,
+    notice_detail_url,
+    risk_cache_path,
 )
 
 
@@ -285,6 +287,59 @@ class RiskNoticesTests(unittest.TestCase):
                     stocks, "2026-12-15", data_dir, include_post_close=True
                 )
                 self.assertEqual(m_list.call_count, 3)
+
+    def test_notice_detail_url_uses_direct_pdf_and_upgrades_legacy_cache(self) -> None:
+        import json
+
+        self.assertEqual(
+            notice_detail_url("600606", "AN202612181832882357"),
+            "https://pdf.dfcfw.com/pdf/H2_AN202612181832882357_1.pdf",
+        )
+        with tempfile.TemporaryDirectory() as tmp:
+            data_dir = Path(tmp)
+            legacy_cache = {
+                "bodyCache": {},
+                "dayCache": {
+                    "2026-12-18": {
+                        "fetchedTs": 9999999999.0,
+                        "codes": ["600606"],
+                        "byCode": {
+                            "600606": [
+                                {
+                                    "category": "退市风险",
+                                    "level": "high",
+                                    "date": "2026-12-18",
+                                    "title": "绿地控股:风险提示",
+                                    "excerpt": "",
+                                    "url": "https://data.eastmoney.com/notices/detail/600606/AN202612181832882357.html",
+                                    "artCode": "AN202612181832882357",
+                                },
+                                {
+                                    "category": "概念澄清",
+                                    "level": "clarify",
+                                    "date": "2026-12-17",
+                                    "title": "互动易/董秘问答：不涉及",
+                                    "excerpt": "不涉及。",
+                                    "url": "https://vip.stock.finance.sina.com.cn/corp/view/qa.php?id=1",
+                                    "artCode": "QA_600606_2026-12-17_12345",
+                                },
+                            ]
+                        },
+                    }
+                },
+            }
+            risk_cache_path(data_dir).write_text(json.dumps(legacy_cache), encoding="utf-8")
+            out = attach_risk_notices_to_stocks([{"code": "600606"}], "2026-12-18", data_dir)
+            notices = out[0]["riskNotices"]
+            self.assertEqual(
+                notices[0]["url"],
+                "https://pdf.dfcfw.com/pdf/H2_AN202612181832882357_1.pdf",
+            )
+            # Non-Eastmoney Q&A URLs remain untouched
+            self.assertEqual(
+                notices[1]["url"],
+                "https://vip.stock.finance.sina.com.cn/corp/view/qa.php?id=1",
+            )
 
 
 if __name__ == "__main__":

@@ -337,8 +337,8 @@ class FastApiEndpointTests(unittest.TestCase):
             self.assertIn('referrerpolicy="no-referrer"', page.text)
             self.assertIn("data-theme", page.text)
             self.assertIn("fin-bar-seg", page.text)
-            self.assertIn("https://wap.eastmoney.com/quote/stock/", page.text)
-            self.assertNotIn("m.10jqka.com.cn", page.text)
+            self.assertIn("https://m.10jqka.com.cn/stockpage/hs_", page.text)
+            self.assertNotIn("wap.eastmoney.com", page.text)
             self.assertNotIn("gu.qq.com", page.text)
             self.assertNotIn("新版预览", page.text)
 

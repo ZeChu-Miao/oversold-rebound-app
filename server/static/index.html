@@ -4,6 +4,7 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
   <meta name="referrer" content="no-referrer" />
+  <meta id="themeColorMeta" name="theme-color" content="#f3f5f8" />
   <title>超跌主板 · 近1年复盘</title>
   <style>
     :root {
@@ -140,15 +141,16 @@
       border: 1px solid var(--hairline);
       border-radius: 8px;
       color: var(--text);
-      padding: 0 20px 0 8px;
+      padding: 0 18px 0 9px;
       font-size: 12px;
       font-weight: 600;
     }
     .select-pill::after {
       content: "▾";
       position: absolute;
-      right: 7px;
+      right: 6px;
       font-size: 10px;
+      line-height: 1;
       color: var(--muted);
       pointer-events: none;
     }
@@ -232,6 +234,10 @@
       padding: 0 10px;
       font-size: 11.5px;
       font-weight: 600;
+      line-height: 1;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
       cursor: pointer;
       white-space: nowrap;
       flex-shrink: 0;
@@ -256,25 +262,30 @@
 
     .chips {
       display: flex;
-      gap: 6px;
+      gap: 5px;
       overflow-x: auto;
       scrollbar-width: none;
       -ms-overflow-style: none;
       padding: 1px 0;
+    }
+    .chips.fade-right {
+      -webkit-mask-image: linear-gradient(to right, #000 0, #000 calc(100% - 24px), transparent 100%);
+      mask-image: linear-gradient(to right, #000 0, #000 calc(100% - 24px), transparent 100%);
     }
     .chips::-webkit-scrollbar { display: none; }
 
     .chip {
       display: inline-flex;
       align-items: center;
-      gap: 4px;
+      gap: 3.5px;
       border: 1px solid var(--hairline);
       background: var(--surface);
       color: var(--text-secondary);
       border-radius: 999px;
-      padding: 5px 11px;
-      font-size: 12px;
+      padding: 5px 9px;
+      font-size: 11.5px;
       font-weight: 500;
+      line-height: 1.2;
       white-space: nowrap;
       cursor: pointer;
       transition: background 0.15s ease, color 0.15s ease, transform 0.1s ease;
@@ -782,7 +793,7 @@
               <option value="custom">自定义</option>
             </select>
           </label>
-          <button id="themeBtn" class="icon-btn" onclick="toggleTheme()" aria-label="切换深浅色">☾</button>
+          <button id="themeBtn" class="icon-btn" onclick="toggleTheme()" aria-label="切换深浅色"></button>
           <button id="refreshBtn" class="icon-btn" onclick="triggerToday()">刷新</button>
         </div>
       </div>
@@ -849,10 +860,22 @@
     const ACCESS_TOKEN = params.get("token") || "";
     const THEME_KEY = "oversold_theme";
 
+    const ICON_SUN = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="4"></circle><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"></path></svg>';
+    const ICON_MOON = '<svg width="13.5" height="13.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"></path></svg>';
+
     function applyTheme(theme) {
       document.documentElement.setAttribute("data-theme", theme);
       const btn = document.getElementById("themeBtn");
-      if (btn) btn.textContent = theme === "dark" ? "☀" : "☾";
+      if (btn) btn.innerHTML = theme === "dark" ? ICON_SUN : ICON_MOON;
+      const meta = document.getElementById("themeColorMeta");
+      if (meta) meta.setAttribute("content", theme === "dark" ? "#0b0f17" : "#f3f5f8");
+    }
+
+    function updateChipFade() {
+      const row = document.getElementById("chipRow");
+      if (!row) return;
+      const hasMoreRight = row.scrollWidth - row.clientWidth - row.scrollLeft > 4;
+      row.classList.toggle("fade-right", hasMoreRight);
     }
 
     function initTheme() {
@@ -969,6 +992,7 @@
       document.getElementById("cnt-NO_LIMIT").textContent = total - limit;
       document.getElementById("cnt-NO_RISK").textContent = total - risk;
       document.getElementById("cnt-HAS_RISK").textContent = risk;
+      updateChipFade();
     }
 
     async function loadManifest(keepDate = false) {
@@ -1381,6 +1405,9 @@
     });
 
     initTheme();
+    const chipRowEl = document.getElementById("chipRow");
+    if (chipRowEl) chipRowEl.addEventListener("scroll", updateChipFade, { passive: true });
+    window.addEventListener("resize", updateChipFade);
     const urlThreshold = Number(params.get("threshold"));
     if (Number.isFinite(urlThreshold) && urlThreshold >= 5 && urlThreshold <= 20) {
       activeThresholdPct = urlThreshold;

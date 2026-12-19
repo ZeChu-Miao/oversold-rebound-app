@@ -99,6 +99,7 @@ CLARIFICATION_BODY_PATTERNS: Tuple[re.Pattern[str], ...] = (
         r"|不具备.{0,14}(?:能力|技术|资质)|(?:没有|暂无|并无|无).{0,14}(?:技术|研发人员).{0,8}储备"
         r"|(?:不存在|未签订|未签署|尚未签订|尚未签署|暂未达成|未达成|无).{0,14}(?:合作协议|框架(?:性)?合作协议|框架协议|战略合作|直接合作|业务合作|采购订单|正式订单|订单|合同)"
         r"|(?:暂未|尚未|不存在).{0,10}合作(?!伙伴)"
+        r"|(?:未|尚未|暂未|并无|没有)与.{1,30}开展.{0,8}(?:合作|业务)"
     ),
     # Skeleton 3: Capital operation / asset injection / backdoor negation
     re.compile(
@@ -760,6 +761,115 @@ def _fetch_notice_body(art_code: str, timeout: float = 8.0) -> str:
     return _fetch_notice_body_eastmoney(art_code, timeout=timeout)
 
 
+SECTION_HEADING_RE = re.compile(
+    r"^(?:(?:重要内容提示|重要提示|特别提示|风险提示|证券停复牌情况)[：:]?$"
+    r"|[一二三四五六七八九十]+、.{1,38}$"
+    r"|[（(][一二三四五六七八九十]+[）)].{1,36}$)"
+)
+BOILERPLATE_PARA_RE = re.compile(
+    r"(?:^本公司(?:及董事会全体成员|董事会及全体董事)保证"
+    r"|^虚假记载、误导性陈述(?:或|或者)重大遗漏"
+    r"|^特此公告[。！!]*$"
+    r"|^公司指定的信息披露媒体为"
+    r"|^敬请广大投资者.{0,24}(?:注意|理性|审慎).{0,12}[。！!]*$)"
+)
+HEADER_META_PARA_RE = re.compile(
+    r"^(?:证券代码|股票简称|证券简称|公告编号|编号)[：:].{0,120}$"
+)
+HIGH_RISK_FACT_RE = re.compile(
+    r"(?:连续[一二三四五六七八九十百\d]+个?交易日.{0,18}低于\s*1\s*元"
+    r"|(?:将|可能|存在).{0,8}被实施退市风险警示"
+    r"|终止(?:其股票)?上市(?:交易)?|不进入退市整理期"
+    r"|收到.{0,22}(?:立案告知书|行政处罚(?:决定书|事先告知书)?|监管(?:工作)?函|警示函|纪律处分|决定书|通知书)"
+    r"|被留置|采取留置|采取强制措施|暂时?无法履职"
+    r"|终止.{0,28}(?:重大资产重组|发行股份(?:及支付现金)?购买资产|收购|向特定对象发行)|撤回申请文件"
+    r"|停牌核查|自.{0,18}开市起停牌|偏离基本面|非理性炒作|快速下跌的风险"
+    r"|拟减持.{0,28}(?:股|%)|被动减持|受理(?:公司)?预重整|裁定受理重整|破产重整|债务(?:违约|逾期)|业绩(?:预亏|下修))"
+)
+
+
+def _classify_highlight_sentence(sent: str) -> str:
+    s = sent.strip()
+    if len(s) < 12:
+        return ""
+    if any(bp.search(s) for bp in BOILERPLATE_SKIP_PATTERNS):
+        return ""
+    if "撤销退市风险警示" not in s and "撤消退市风险警示" not in s and "不涉及退市" not in s:
+        if HIGH_RISK_FACT_RE.search(s) or BODY_DELISTING_RISK_RE.search(s):
+            return "high"
+    if any(pat.search(s) for pat in CLARIFICATION_BODY_PATTERNS):
+        return "clarify"
+    return ""
+
+
+def _build_structured_notice_view(paragraphs: Sequence[str]) -> Tuple[List[Dict[str, object]], List[Dict[str, str]]]:
+    """
+    Annotate normalized notice paragraphs for visual scanning on mobile:
+    - kind: 'heading' | 'muted' | 'body'
+    - segments: [{'text': ..., 'hl': '' | 'high' | 'clarify'}] for body paragraphs
+    - keyPoints: up to 3 highest-signal verbatim sentences pinned at the top
+    """
+    blocks: List[Dict[str, object]] = []
+    candidates: List[Tuple[int, int, str, str]] = []  # (priority, order, hl, cleaned_text)
+    order = 0
+
+    for para in paragraphs:
+        p = para.strip()
+        if not p:
+            continue
+        if len(p) <= 46 and not p.endswith(("。", "！", "?", "？")) and SECTION_HEADING_RE.match(p):
+            blocks.append({"kind": "heading", "text": p, "segments": []})
+            continue
+        if HEADER_META_PARA_RE.match(p) and "保证" not in p:
+            blocks.append({"kind": "muted", "text": p, "segments": []})
+            continue
+        if BOILERPLATE_PARA_RE.match(p) and not HIGH_RISK_FACT_RE.search(p):
+            blocks.append({"kind": "muted", "text": p, "segments": []})
+            continue
+
+        # Handle warranty boilerplate glued onto the end of a meta line
+        if (
+            "本公司及董事会全体成员保证" in p
+            or "本公司董事会及全体董事保证" in p
+            or p.startswith("公司指定的信息披露媒体为")
+        ) and not HIGH_RISK_FACT_RE.search(p) and not any(pat.search(p) for pat in CLARIFICATION_BODY_PATTERNS):
+            blocks.append({"kind": "muted", "text": p, "segments": []})
+            continue
+
+        sents = [s for s in re.split(r"(?<=[。！？；])", p) if s]
+        segments: List[Dict[str, str]] = []
+        has_hl = False
+        for sent in sents:
+            hl = _classify_highlight_sentence(sent)
+            if hl:
+                has_hl = True
+                clean_pt = TRAILING_DISCLAIMER_RE.sub("", sent).strip()
+                clean_pt = re.sub(r"^\d+[、.．]\s*", "", clean_pt).strip()
+                if len(clean_pt) >= 12:
+                    if len(clean_pt) > 150:
+                        clean_pt = clean_pt[:147].rstrip("，,、；;") + "..."
+                    prio = 0 if hl == "high" else 1
+                    candidates.append((prio, order, hl, clean_pt))
+                    order += 1
+            segments.append({"text": sent, "hl": hl})
+
+        blocks.append({"kind": "body", "text": p, "hasHighlight": has_hl, "segments": segments})
+
+    candidates.sort(key=lambda x: (x[0], x[1]))
+    key_points: List[Dict[str, str]] = []
+    seen_sigs: List[str] = []
+    for _prio, _ord, hl, text in candidates:
+        sig = re.sub(r"[^\u4e00-\u9fff0-9A-Za-z]", "", text)[:26]
+        if sig and any(sig in prev or prev in sig for prev in seen_sigs):
+            continue
+        seen_sigs.append(sig)
+        key_points.append({"text": text, "hl": hl})
+        if len(key_points) >= 3:
+            break
+
+    return blocks, key_points
+
+
 def fetch_notice_detail(
     art_code: str,
     code: str = "",
@@ -811,6 +921,7 @@ def fetch_notice_detail(
     merged_raw = "\n".join(p for p in raw_pages if p.strip())
     normalized = _normalize_notice_text(merged_raw)
     paragraphs = [p.strip() for p in normalized.split("\n") if p.strip()]
+    blocks, key_points = _build_structured_notice_view(paragraphs)
 
     pdf_url = str(data.get("attach_url_web") or data.get("attach_url") or "").strip()
     if not pdf_url:
@@ -822,6 +933,8 @@ def fetch_notice_detail(
         "noticeDate": str(data.get("notice_date") or "").strip()[:10],
         "stockName": str(data.get("short_name") or "").strip(),
         "paragraphs": paragraphs,
+        "blocks": blocks,
+        "keyPoints": key_points,
         "pdfUrl": pdf_url,
         "pageCount": total_pages,
         "truncated": total_pages > pages_to_fetch,

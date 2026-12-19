@@ -309,6 +309,56 @@
       font-size: 13.5px; line-height: 1.78; color: #1e293b;
       margin: 0 0 10px; word-break: break-word;
     }
+    .modal-para-muted {
+      font-size: 11.5px; line-height: 1.55; color: #94a3b8;
+      margin: 0 0 8px; word-break: break-word;
+    }
+    .modal-sec-head {
+      font-size: 13.5px; font-weight: 700; color: #0f172a;
+      margin: 14px 0 6px; padding-left: 8px;
+      border-left: 3px solid var(--primary);
+      line-height: 1.45;
+    }
+    .modal-keypoints {
+      margin: 0 0 14px; padding: 10px 12px;
+      background: #fff5f5; border: 1px solid #fecaca;
+      border-left: 3px solid #dc2626;
+      border-radius: 8px;
+    }
+    .modal-keypoints.clarify-only {
+      background: #fffbeb; border-color: #fde68a; border-left-color: #f59e0b;
+    }
+    .modal-keypoints-title {
+      font-size: 11.5px; font-weight: 700; color: #b91c1c;
+      margin-bottom: 6px; letter-spacing: 0.2px;
+    }
+    .modal-keypoints.clarify-only .modal-keypoints-title { color: #b45309; }
+    .modal-kp-item {
+      font-size: 12.5px; line-height: 1.62; color: #1e293b;
+      margin: 0; padding-left: 10px; position: relative;
+    }
+    .modal-kp-item + .modal-kp-item { margin-top: 5px; }
+    .modal-kp-item::before {
+      content: "•"; position: absolute; left: 0; color: #dc2626; font-weight: 700;
+    }
+    .modal-kp-item.clarify::before { color: #d97706; }
+    .hl-high {
+      background: #fee2e2; color: #7f1d1d; font-weight: 600;
+      padding: 1px 3px; border-radius: 3px;
+      box-decoration-break: clone; -webkit-box-decoration-break: clone;
+    }
+    .hl-clarify {
+      background: #fef3c7; color: #78350f; font-weight: 600;
+      padding: 1px 3px; border-radius: 3px;
+      box-decoration-break: clone; -webkit-box-decoration-break: clone;
+    }
+    .modal-divider {
+      font-size: 11px; color: #94a3b8; margin: 4px 0 10px;
+      display: flex; align-items: center; gap: 8px;
+    }
+    .modal-divider::before, .modal-divider::after {
+      content: ""; flex: 1; height: 1px; background: #e2e8f0;
+    }
     .modal-status {
       padding: 36px 12px; text-align: center; font-size: 13px; color: var(--muted);
     }
@@ -900,11 +950,45 @@
         return;
       }
 
-      const parasHtml = paras.map(p => `<p class="modal-para">${escapeHtml(p)}</p>`).join("");
+      const parasHtml = (detail.blocks && detail.blocks.length > 0)
+        ? detail.blocks.map(b => {
+            if (b.kind === "heading") {
+              return `<h4 class="modal-sec-head">${escapeHtml(b.text)}</h4>`;
+            }
+            if (b.kind === "muted") {
+              return `<p class="modal-para-muted">${escapeHtml(b.text)}</p>`;
+            }
+            const inner = (b.segments || []).map(seg => {
+              const txt = escapeHtml(seg.text);
+              if (seg.hl === "high") return `<span class="hl-high">${txt}</span>`;
+              if (seg.hl === "clarify") return `<span class="hl-clarify">${txt}</span>`;
+              return txt;
+            }).join("");
+            return `<p class="modal-para">${inner}</p>`;
+          }).join("")
+        : paras.map(p => `<p class="modal-para">${escapeHtml(p)}</p>`).join("");
+
+      const keyPoints = detail.keyPoints || [];
+      let kpHtml = "";
+      if (keyPoints.length > 0) {
+        const hasHigh = keyPoints.some(kp => kp.hl === "high");
+        const kpItems = keyPoints.map(kp => {
+          const cls = kp.hl === "clarify" ? "modal-kp-item clarify" : "modal-kp-item";
+          return `<div class="${cls}">${escapeHtml(kp.text)}</div>`;
+        }).join("");
+        kpHtml = `
+          <div class="modal-keypoints ${hasHigh ? "" : "clarify-only"}">
+            <div class="modal-keypoints-title">${hasHigh ? "核心要点（原文摘录）" : "澄清要点（原文摘录）"}</div>
+            ${kpItems}
+          </div>
+          <div class="modal-divider">公告全文（已高亮重点 · 淡化套话）</div>
+        `;
+      }
+
       const truncatedNote = detail.truncated
         ? `<div class="modal-note">公告共 ${Number(detail.pageCount || 0)} 页，此处展示前 5 页；如需完整版请点击右下角「浏览器打开 PDF」。</div>`
         : "";
-      bodyEl.innerHTML = `<h3 id="noticeModalTitle" class="modal-title">${escapeHtml(titleText)}</h3>${parasHtml}${truncatedNote}`;
+      bodyEl.innerHTML = `<h3 id="noticeModalTitle" class="modal-title">${escapeHtml(titleText)}</h3>${kpHtml}${parasHtml}${truncatedNote}`;
       bodyEl.scrollTop = 0;
       footNote.textContent = "站内直读 · 无需离开微信";
     }

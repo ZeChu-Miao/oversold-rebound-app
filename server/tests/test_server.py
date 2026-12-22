@@ -337,6 +337,8 @@ class FastApiEndpointTests(unittest.TestCase):
             self.assertIn('referrerpolicy="no-referrer"', page.text)
             self.assertIn("data-theme", page.text)
             self.assertIn("fin-bar-seg", page.text)
+            self.assertIn("favEntryBtn", page.text)
+            self.assertIn("favModal", page.text)
             self.assertIn("https://m.10jqka.com.cn/stockpage/hs_", page.text)
             self.assertNotIn("wap.eastmoney.com", page.text)
             self.assertNotIn("gu.qq.com", page.text)
@@ -627,6 +629,165 @@ class FastApiEndpointTests(unittest.TestCase):
                 self.assertEqual(resp.status_code, 200)
                 self.assertEqual(resp.json()["paragraphs"], ["第一段", "第二段"])
                 m_detail.assert_called_once_with("AN202612171832838001", code="000656")
+
+    def test_favorites_crud_and_enrichment(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            data_dir = Path(tmp)
+            write_published_dataset(
+                data_dir,
+                {
+                    "2026-12-18": [
+                        {
+                            "code": "600519",
+                            "name": "贵州茅台",
+                            "exchange": "SH",
+                            "close": 1450.0,
+                            "preClose": 1580.0,
+                            "pctChg": -8.23,
+                            "consecutiveDropDays": 2,
+                            "isOneLineLimitDown": False,
+                        }
+                    ]
+                },
+                drop_threshold_pct=5.0,
+            )
+            financials_path(data_dir).write_text(
+                json.dumps(
+                    {
+                        "raw": {
+                            "600519": {
+                                "2025-09-30": ["2025-10-28", 6.0e10],
+                                "2026-09-30": ["2026-10-28", 6.6e10],
+                            }
+                        },
+                        "quarters": {
+                            "600519": [
+                                {
+                                    "reportDate": "2026-09-30",
+                                    "period": "26Q3",
+                                    "noticeDate": "2026-10-28",
+                                    "netProfit": 2.1e10,
+                                    "netProfitText": "210.00亿",
+                                    "yoyPct": 12.5,
+                                    "status": "growth",
+                                    "dot": "🟢",
+                                }
+                            ]
+                        },
+                    },
+                    ensure_ascii=False,
+                ),
+                encoding="utf-8",
+            )
+            client = TestClient(create_app(make_test_config(data_dir)))
+
+            # Auth required for all favorites endpoints
+            self.assertEqual(client.get("/api/favorites").status_code, 401)
+            self.assertEqual(client.post("/api/favorites", json={"code": "600519"}).status_code, 401)
+            self.assertEqual(client.patch("/api/favorites/600519", json={"note": "x"}).status_code, 401)
+            self.assertEqual(client.delete("/api/favorites/600519").status_code, 401)
+
+            # Validation errors
+            self.assertEqual(
+                client.post("/api/favorites?token=secret123", json={"code": "bad"}).status_code,
+                400,
+            )
+            self.assertEqual(
+                client.post(
+                    "/api/favorites?token=secret123",
+                    json={"code": "600519", "addedDate": "20261218"},
+                ).status_code,
+                400,
+            )
+
+            # Create favorite with snapshot
+            created = client.post(
+                "/api/favorites?token=secret123",
+                json={
+                    "code": "600519",
+                    "name": "贵州茅台",
+                    "addedDate": "2026-12-18",
+                    "snapshot": {
+                        "close": 1450.0,
+                        "pctChg": -8.23,
+                        "consecutiveDropDays": 2,
+                        "isOneLineLimitDown": False,
+                    },
+                },
+            )
+            self.assertEqual(created.status_code, 200)
+            self.assertEqual(created.json()["total"], 1)
+            self.assertEqual(created.json()["item"]["exchange"], "SH")
+
+            # Update note
+            patched = client.patch(
+                "/api/favorites/600519?token=secret123",
+                json={"note": "观察缩量企稳"},
+            )
+            self.assertEqual(patched.status_code, 200)
+            self.assertEqual(patched.json()["item"]["note"], "观察缩量企稳")
+            self.assertEqual(
+                client.patch("/api/favorites/000001?token=secret123", json={"note": "missing"}).status_code,
+                404,
+            )
+
+            # Re-upserting without note preserves existing note
+            reup = client.post(
+                "/api/favorites?token=secret123",
+                json={"code": "600519", "name": "贵州茅台", "addedDate": "2026-12-18"},
+            )
+            self.assertEqual(reup.status_code, 200)
+            self.assertEqual(reup.json()["item"]["note"], "观察缩量企稳")
+
+            # Lightweight listing skips risk notice fetching
+            with patch("server.app.attach_risk_notices_to_stocks") as mock_risk:
+                light = client.get("/api/favorites?include_details=false&token=secret123")
+                self.assertEqual(light.status_code, 200)
+                self.assertEqual(light.json()["total"], 1)
+                self.assertEqual(mock_risk.call_count, 0)
+
+            # Detailed listing enriches both latest financials and risk notices
+            with patch(
+                "server.app.attach_risk_notices_to_stocks",
+                side_effect=lambda stocks, trade_date, data_dir, **kwargs: [
+                    {
+                        **s,
+                        "riskNotices": [
+                            {
+                                "category": "概念澄清",
+                                "level": "clarify",
+                                "date": trade_date,
+                                "title": "澄清公告",
+                                "excerpt": "暂未产生相关收入",
+                                "url": "",
+                                "artCode": "AN20261218000001",
+                            }
+                        ],
+                    }
+                    for s in stocks
+                ],
+            ) as mock_risk:
+                detailed = client.get("/api/favorites?include_details=true&token=secret123")
+                self.assertEqual(detailed.status_code, 200)
+                payload = detailed.json()
+                self.assertEqual(payload["asOfDate"], "2026-12-18")
+                self.assertEqual(payload["total"], 1)
+                fav = payload["items"][0]
+                self.assertEqual(fav["note"], "观察缩量企稳")
+                self.assertEqual(fav["latestQuarter"]["period"], "26Q3")
+                self.assertEqual(fav["latestCumulative"]["period"], "2026三季报")
+                self.assertEqual(fav["riskNotices"][0]["category"], "概念澄清")
+                self.assertEqual(mock_risk.call_count, 1)
+
+            # Delete favorite (and idempotent second delete)
+            deleted = client.delete("/api/favorites/600519?token=secret123")
+            self.assertEqual(deleted.status_code, 200)
+            self.assertTrue(deleted.json()["deleted"])
+            self.assertEqual(deleted.json()["total"], 0)
+
+            deleted_again = client.delete("/api/favorites/600519?token=secret123")
+            self.assertEqual(deleted_again.status_code, 200)
+            self.assertFalse(deleted_again.json()["deleted"])
 
 
 if __name__ == "__main__":

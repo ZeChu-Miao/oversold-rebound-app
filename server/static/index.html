@@ -38,6 +38,8 @@
       --dot-loss: #dc2626;
       --banner-bg: rgba(37, 99, 235, 0.08);
       --banner-fg: #1d4ed8;
+      --fav: #d97706;
+      --fav-bg: rgba(217, 119, 6, 0.11);
       --skel-a: #e8ecf2;
       --skel-b: #f3f5f8;
     }
@@ -73,6 +75,8 @@
       --dot-loss: #f87171;
       --banner-bg: rgba(96, 165, 250, 0.13);
       --banner-fg: #93c5fd;
+      --fav: #fbbf24;
+      --fav-bg: rgba(251, 191, 36, 0.16);
       --skel-a: #182130;
       --skel-b: #212d40;
     }
@@ -184,6 +188,8 @@
     }
     .icon-btn:active { transform: scale(0.95); }
     .icon-btn:disabled { opacity: 0.45; cursor: not-allowed; }
+    .fav-entry-btn { gap: 3px; padding: 0 8px; }
+    .fav-entry-btn.has-fav { color: var(--fav); border-color: rgba(217, 119, 6, 0.25); background: var(--fav-bg); }
 
     .date-row {
       display: flex;
@@ -346,15 +352,40 @@
 
     .card-main {
       display: flex;
+      align-items: center;
+      gap: 4px;
+      padding: 0 6px 0 0;
+    }
+    .card-link {
+      flex: 1;
+      min-width: 0;
+      display: flex;
       justify-content: space-between;
       align-items: center;
-      gap: 12px;
-      padding: 13px 14px 10px;
+      gap: 10px;
+      padding: 13px 6px 10px 14px;
       text-decoration: none;
       color: inherit;
       transition: background 0.12s ease;
     }
-    .card-main:active { background: var(--surface-soft); }
+    .card-link:active { background: var(--surface-soft); }
+
+    .fav-btn {
+      width: 34px;
+      height: 34px;
+      border: none;
+      background: transparent;
+      color: var(--muted);
+      border-radius: 10px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      flex-shrink: 0;
+      transition: transform 0.12s ease, color 0.15s ease, background 0.15s ease;
+    }
+    .fav-btn:active { transform: scale(0.88); background: var(--surface-soft); }
+    .fav-btn.active { color: var(--fav); }
 
     .card-left { min-width: 0; flex: 1; }
     .stock-top { display: flex; align-items: baseline; gap: 7px; min-width: 0; }
@@ -648,6 +679,100 @@
     .modal-note { margin-top: 14px; padding: 8px 10px; border-radius: 8px; background: var(--surface-soft); color: var(--muted); font-size: 12px; line-height: 1.5; }
     .modal-foot { padding: 10px 16px calc(10px + env(safe-area-inset-bottom)); border-top: 1px solid var(--hairline); background: var(--surface-soft); display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-shrink: 0; font-size: 11.5px; color: var(--muted); }
     .modal-pdf-link { color: var(--link); text-decoration: none; font-weight: 550; white-space: nowrap; }
+
+    /* Favorites bottom sheet (layered below notice modal so notice reader opens on top) */
+    .fav-modal-mask { z-index: 55; }
+    .fav-modal-sheet { height: 92vh; background: var(--bg); }
+    .fav-modal-sheet .modal-head { background: var(--surface); }
+    .fav-modal-title { display: inline-flex; align-items: center; gap: 6px; font-size: 15px; font-weight: 700; color: var(--text); }
+    .fav-modal-count { font-size: 11.5px; font-weight: 600; color: var(--fav); background: var(--fav-bg); padding: 1px 7px; border-radius: 999px; }
+    .fav-head-actions { display: inline-flex; align-items: center; gap: 6px; flex-shrink: 0; }
+    .fav-toolbar { padding: 10px 14px 8px; background: var(--surface); border-bottom: 1px solid var(--hairline); display: flex; align-items: center; gap: 6px; flex-shrink: 0; }
+    .fav-body { flex: 1; overflow-y: auto; -webkit-overflow-scrolling: touch; padding: 10px 14px 20px; display: flex; flex-direction: column; gap: 9px; }
+    .fav-sync-hint { font-size: 11.5px; color: var(--muted); text-align: center; padding: 2px 0 4px; }
+    .fav-meta-bar {
+      margin: 0 14px;
+      padding: 6px 0 8px;
+      border-top: 1px solid var(--hairline);
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+      font-size: 11.5px;
+      color: var(--muted);
+    }
+    .fav-date-btn {
+      border: none;
+      background: var(--surface-soft);
+      color: var(--link);
+      border-radius: 6px;
+      padding: 3px 8px;
+      font-size: 11px;
+      font-weight: 600;
+      cursor: pointer;
+      white-space: nowrap;
+      flex-shrink: 0;
+    }
+    .fav-note-btn {
+      flex: 1;
+      min-width: 0;
+      border: none;
+      background: transparent;
+      color: var(--text-secondary);
+      text-align: left;
+      padding: 2px 0;
+      font-size: 12px;
+      cursor: pointer;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      font-family: inherit;
+    }
+    .fav-note-btn.empty-note { color: var(--muted); }
+    .fav-note-editor {
+      margin: 0 14px;
+      padding: 8px 0 10px;
+      border-top: 1px solid var(--hairline);
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+    .fav-note-input {
+      flex: 1;
+      min-width: 0;
+      height: 30px;
+      padding: 0 9px;
+      border-radius: 8px;
+      border: 1px solid var(--hairline-strong);
+      background: var(--surface-soft);
+      color: var(--text);
+      font-size: 12px;
+      outline: none;
+      font-family: inherit;
+    }
+    .fav-note-save {
+      height: 30px;
+      padding: 0 10px;
+      border: none;
+      border-radius: 8px;
+      background: var(--accent);
+      color: var(--accent-fg);
+      font-size: 11.5px;
+      font-weight: 600;
+      cursor: pointer;
+      flex-shrink: 0;
+    }
+    .fav-note-cancel {
+      height: 30px;
+      padding: 0 8px;
+      border: 1px solid var(--hairline);
+      border-radius: 8px;
+      background: var(--surface-soft);
+      color: var(--text-secondary);
+      font-size: 11.5px;
+      cursor: pointer;
+      flex-shrink: 0;
+    }
   </style>
 </head>
 <body>
@@ -666,6 +791,7 @@
               <option value="custom">自定义</option>
             </select>
           </label>
+          <button id="favEntryBtn" class="icon-btn fav-entry-btn" onclick="openFavModal()" aria-label="我的收藏">☆ <span id="favEntryCount" class="num">0</span></button>
           <button id="themeBtn" class="icon-btn" onclick="toggleTheme()" aria-label="切换深浅色"></button>
           <button id="refreshBtn" class="icon-btn" onclick="triggerToday()">刷新</button>
         </div>
@@ -686,6 +812,7 @@
     <div class="controls">
       <div class="chips" id="chipRow">
         <button class="chip active" data-filter="ALL" onclick="setFilter('ALL')">全部 <span class="chip-count" id="cnt-ALL">0</span></button>
+        <button class="chip" data-filter="FAV" onclick="setFilter('FAV')">收藏 <span class="chip-count" id="cnt-FAV">0</span></button>
         <button class="chip" data-filter="STREAK" onclick="setFilter('STREAK')">连跌 <span class="chip-count" id="cnt-STREAK">0</span></button>
         <button class="chip" data-filter="LIMIT" onclick="setFilter('LIMIT')">一字 <span class="chip-count" id="cnt-LIMIT">0</span></button>
         <button class="chip" data-filter="NO_LIMIT" onclick="setFilter('NO_LIMIT')">非一字 <span class="chip-count" id="cnt-NO_LIMIT">0</span></button>
@@ -713,6 +840,31 @@
   <button id="toTopBtn" class="to-top" onclick="window.scrollTo({top: 0, behavior: 'smooth'})" aria-label="回到顶部">↑ 顶部</button>
   <div id="toast" class="toast"></div>
 
+  <div id="favModal" class="modal-mask fav-modal-mask" onclick="onFavMaskClick(event)">
+    <div class="modal-sheet fav-modal-sheet" role="dialog" aria-modal="true" aria-labelledby="favModalTitle">
+      <div class="modal-grab"></div>
+      <div class="modal-head">
+        <div class="fav-modal-title" id="favModalTitle">
+          <span style="color:var(--fav);">★</span>
+          <span>我的收藏</span>
+          <span id="favModalCount" class="fav-modal-count num">0</span>
+        </div>
+        <div class="fav-head-actions">
+          <button type="button" id="favCopyBtn" class="modal-close" onclick="copyFavoriteCodes()">复制代码</button>
+          <button type="button" class="modal-close" onclick="closeFavModal()">关闭</button>
+        </div>
+      </div>
+      <div class="fav-toolbar">
+        <input id="favSearchInput" class="search-box" type="search" placeholder="搜索代码、名称或备注" oninput="renderFavList()" />
+        <button id="favSortBtn" class="sort-btn" onclick="cycleFavSort()">最新收藏 ↓</button>
+      </div>
+      <div id="favBody" class="fav-body"></div>
+      <div class="modal-foot">
+        <span id="favModalFootNote">服务端同步 · 挂载最新财报与近14天公告</span>
+      </div>
+    </div>
+  </div>
+
   <div id="noticeModal" class="modal-mask" onclick="onNoticeMaskClick(event)">
     <div class="modal-sheet" role="dialog" aria-modal="true" aria-labelledby="noticeModalTitle">
       <div class="modal-grab"></div>
@@ -737,6 +889,8 @@
 
     const ICON_SUN = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="4"></circle><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"></path></svg>';
     const ICON_MOON = '<svg width="13.5" height="13.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"></path></svg>';
+    const ICON_STAR_OUTLINE = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"></polygon></svg>';
+    const ICON_STAR_FILLED = '<svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"></polygon></svg>';
 
     function applyTheme(theme) {
       document.documentElement.setAttribute("data-theme", theme);
@@ -777,6 +931,14 @@
     let activeThresholdPct = 7;
     let expandedCodes = new Set();
     let expandedRiskCodes = new Set();
+    let expandedFavCodes = new Set();
+    let expandedFavRiskCodes = new Set();
+    let favoriteItems = [];
+    let favoriteCodes = new Set();
+    let favAsOfDate = "";
+    let favSortMode = "ADDED";
+    let favLoadingDetails = false;
+    let editingFavNoteCode = null;
     const noticeDetailCache = new Map();
 
     const WEEKDAYS = ["周日", "周一", "周二", "周三", "周四", "周五", "周六"];
@@ -864,12 +1026,135 @@
       banner.style.display = notes.length > 0 ? "block" : "none";
     }
 
+    function updateFavEntryBadge() {
+      const btn = document.getElementById("favEntryBtn");
+      const count = favoriteCodes.size;
+      if (btn) {
+        btn.classList.toggle("has-fav", count > 0);
+        btn.innerHTML = `${count > 0 ? "★" : "☆"} <span id="favEntryCount" class="num">${count}</span>`;
+      }
+      const modalCount = document.getElementById("favModalCount");
+      if (modalCount) modalCount.textContent = String(count);
+    }
+
+    function syncFavoriteCodesFromItems() {
+      favoriteCodes = new Set(favoriteItems.map(it => it.code));
+      updateFavEntryBadge();
+      updateChipCounts();
+    }
+
+    async function loadFavorites(includeDetails = false) {
+      if (includeDetails) favLoadingDetails = true;
+      if (includeDetails && document.getElementById("favModal").classList.contains("open")) {
+        renderFavList();
+      }
+      try {
+        const res = await fetch(apiUrl(`/api/favorites?include_details=${includeDetails ? "true" : "false"}`));
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const data = await res.json();
+        favAsOfDate = data.asOfDate || favAsOfDate;
+        favoriteItems = data.items || [];
+        syncFavoriteCodesFromItems();
+        renderList();
+      } catch (e) {
+        if (includeDetails) showToast("收藏详情加载失败：" + e.message);
+      } finally {
+        if (includeDetails) {
+          favLoadingDetails = false;
+          if (document.getElementById("favModal").classList.contains("open")) {
+            renderFavList();
+          }
+        }
+      }
+    }
+
+    async function toggleFavorite(code, source = "main") {
+      const wasFav = favoriteCodes.has(code);
+      const prevItems = favoriteItems.slice();
+
+      if (wasFav) {
+        favoriteItems = favoriteItems.filter(it => it.code !== code);
+        if (editingFavNoteCode === code) editingFavNoteCode = null;
+        syncFavoriteCodesFromItems();
+        renderList();
+        if (document.getElementById("favModal").classList.contains("open")) renderFavList();
+
+        try {
+          const res = await fetch(apiUrl(`/api/favorites/${encodeURIComponent(code)}`), { method: "DELETE" });
+          if (!res.ok) throw new Error(`HTTP ${res.status}`);
+          showToast("已取消收藏");
+        } catch (e) {
+          favoriteItems = prevItems;
+          syncFavoriteCodesFromItems();
+          renderList();
+          if (document.getElementById("favModal").classList.contains("open")) renderFavList();
+          showToast("取消收藏失败：" + e.message);
+        }
+        return;
+      }
+
+      const stock = currentStocks.find(s => s.code === code);
+      if (!stock) return;
+      const optimisticItem = {
+        code: stock.code,
+        exchange: stock.exchange,
+        name: stock.name,
+        addedDate: selectedDate,
+        addedAt: new Date().toISOString(),
+        snapshot: {
+          close: stock.close,
+          pctChg: stock.pctChg,
+          consecutiveDropDays: stock.consecutiveDropDays,
+          isOneLineLimitDown: Boolean(stock.isOneLineLimitDown),
+        },
+        note: "",
+        quarters: stock.quarters || [],
+        latestQuarter: stock.latestQuarter || null,
+        latestCumulative: stock.latestCumulative || null,
+        riskNotices: stock.riskNotices || [],
+      };
+      favoriteItems = [optimisticItem, ...favoriteItems.filter(it => it.code !== code)];
+      syncFavoriteCodesFromItems();
+      renderList();
+
+      try {
+        const res = await fetch(apiUrl("/api/favorites"), {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            code: stock.code,
+            exchange: stock.exchange,
+            name: stock.name,
+            addedDate: selectedDate,
+            snapshot: optimisticItem.snapshot,
+          }),
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.detail || `HTTP ${res.status}`);
+        if (data.item) {
+          favoriteItems = [
+            { ...optimisticItem, ...data.item },
+            ...favoriteItems.filter(it => it.code !== code),
+          ];
+          syncFavoriteCodesFromItems();
+        }
+        showToast(`已收藏 ${stock.name}`);
+      } catch (e) {
+        favoriteItems = prevItems;
+        syncFavoriteCodesFromItems();
+        renderList();
+        showToast("收藏失败：" + e.message);
+      }
+    }
+
     function updateChipCounts() {
       const total = currentStocks.length;
+      const fav = currentStocks.filter(s => favoriteCodes.has(s.code)).length;
       const streak = currentStocks.filter(s => s.consecutiveDropDays >= 2).length;
       const limit = currentStocks.filter(s => s.isOneLineLimitDown).length;
       const risk = currentStocks.filter(s => (s.riskNotices || []).length > 0).length;
       document.getElementById("cnt-ALL").textContent = total;
+      document.getElementById("cnt-FAV").textContent = fav;
       document.getElementById("cnt-STREAK").textContent = streak;
       document.getElementById("cnt-LIMIT").textContent = limit;
       document.getElementById("cnt-NO_LIMIT").textContent = total - limit;
@@ -975,25 +1260,27 @@
       renderList();
     }
 
-    function toggleRiskDrawer(code) {
-      if (expandedRiskCodes.has(code)) expandedRiskCodes.delete(code);
-      else expandedRiskCodes.add(code);
-      const drawer = document.getElementById(`risk-drawer-${code}`);
-      const toggle = document.getElementById(`risk-toggle-${code}`);
+    function toggleRiskDrawer(code, scope = "main") {
+      const targetSet = scope === "fav" ? expandedFavRiskCodes : expandedRiskCodes;
+      if (targetSet.has(code)) targetSet.delete(code);
+      else targetSet.add(code);
+      const drawer = document.getElementById(`risk-drawer-${scope}-${code}`);
+      const toggle = document.getElementById(`risk-toggle-${scope}-${code}`);
       if (drawer && toggle) {
-        const isOpen = expandedRiskCodes.has(code);
+        const isOpen = targetSet.has(code);
         drawer.classList.toggle("open", isOpen);
         toggle.textContent = isOpen ? "收起 ▴" : "详情 ▾";
       }
     }
 
-    function toggleQuarterDetail(code) {
-      if (expandedCodes.has(code)) expandedCodes.delete(code);
-      else expandedCodes.add(code);
-      const drawer = document.getElementById(`fin-drawer-${code}`);
-      const toggle = document.getElementById(`fin-toggle-${code}`);
+    function toggleQuarterDetail(code, scope = "main") {
+      const targetSet = scope === "fav" ? expandedFavCodes : expandedCodes;
+      if (targetSet.has(code)) targetSet.delete(code);
+      else targetSet.add(code);
+      const drawer = document.getElementById(`fin-drawer-${scope}-${code}`);
+      const toggle = document.getElementById(`fin-toggle-${scope}-${code}`);
       if (drawer && toggle) {
-        const isOpen = expandedCodes.has(code);
+        const isOpen = targetSet.has(code);
         drawer.classList.toggle("open", isOpen);
         toggle.textContent = isOpen ? "收起 ▴" : "财报 ▾";
       }
@@ -1010,7 +1297,7 @@
       return true;
     }
 
-    function renderRiskSection(s) {
+    function renderRiskSection(s, scope = "main") {
       const notices = s.riskNotices || [];
       if (!notices.length) return "";
       const hasHigh = notices.some(n => n.level === "high");
@@ -1018,13 +1305,13 @@
       const cats = [...new Set(notices.map(n => n.category))];
       const shortDate = (first.date || "").slice(5);
       const previewRaw = first.excerpt ? first.excerpt : cleanNoticeTitle(first.title, s.name);
-      const isOpen = expandedRiskCodes.has(s.code);
+      const isOpen = (scope === "fav" ? expandedFavRiskCodes : expandedRiskCodes).has(s.code);
 
       const itemsHtml = notices.map((n, idx) => {
         const pillCls = n.level === "high" ? "risk-pill-high" : "risk-pill-clarify";
         const isEM = typeof n.artCode === "string" && /^AN[0-9A-Za-z_]{6,40}$/.test(n.artCode);
         const linkHtml = isEM
-          ? `<button type="button" class="risk-link" onclick="openNoticeModal('${escapeHtml(s.code)}', ${idx})">原文 &rsaquo;</button>`
+          ? `<button type="button" class="risk-link" onclick="openNoticeModal('${escapeHtml(s.code)}', ${idx}, '${scope}')">原文 &rsaquo;</button>`
           : (n.url ? `<a class="risk-link" href="${escapeHtml(n.url)}" target="_blank" rel="noopener noreferrer" referrerpolicy="no-referrer">原文 &rsaquo;</a>` : "");
         const titleText = escapeHtml(cleanNoticeTitle(n.title, s.name));
         const bodyHtml = n.excerpt
@@ -1045,24 +1332,25 @@
       }).join("");
 
       return `
-        <div class="sub-row" onclick="toggleRiskDrawer('${s.code}')">
+        <div class="sub-row" onclick="toggleRiskDrawer('${s.code}', '${scope}')">
           <div class="sub-left">
             <span class="risk-pill ${hasHigh ? "risk-pill-high" : "risk-pill-clarify"}">${escapeHtml(cats.join(" · "))}</span>
             <span class="sub-text num">${escapeHtml(shortDate ? shortDate + " " + previewRaw : previewRaw)}</span>
           </div>
-          <span id="risk-toggle-${s.code}" class="sub-toggle">${isOpen ? "收起 ▴" : "详情 ▾"}</span>
+          <span id="risk-toggle-${scope}-${s.code}" class="sub-toggle">${isOpen ? "收起 ▴" : "详情 ▾"}</span>
         </div>
-        <div id="risk-drawer-${s.code}" class="drawer-anim ${isOpen ? "open" : ""}">
+        <div id="risk-drawer-${scope}-${s.code}" class="drawer-anim ${isOpen ? "open" : ""}">
           <div class="drawer-inner"><div class="risk-drawer">${itemsHtml}</div></div>
         </div>
       `;
     }
 
-    function renderFinSection(s) {
+    function renderFinSection(s, scope = "main", asOfDateOverride = "") {
       const qs = s.quarters || [];
       if (qs.length === 0) return "";
       const latest = s.latestQuarter || qs[0];
-      const isOpen = expandedCodes.has(s.code);
+      const isOpen = (scope === "fav" ? expandedFavCodes : expandedCodes).has(s.code);
+      const dateLabel = asOfDateOverride || selectedDate;
       const barsHtml = qs.map(q => `<span class="fin-bar-seg dot-${q.status}" title="${q.period}"></span>`).join("");
       const latestSummary = `${latest.period} 单季 ${latest.netProfitText} (${formatYoy(latest.yoyPct)})`;
 
@@ -1097,14 +1385,14 @@
       }).join("");
 
       return `
-        <div class="sub-row" onclick="toggleQuarterDetail('${s.code}')">
+        <div class="sub-row" onclick="toggleQuarterDetail('${s.code}', '${scope}')">
           <div class="sub-left">
             <span class="fin-bars">${barsHtml}</span>
             <span class="sub-text num">${latestSummary}</span>
           </div>
-          <span id="fin-toggle-${s.code}" class="sub-toggle">${isOpen ? "收起 ▴" : "财报 ▾"}</span>
+          <span id="fin-toggle-${scope}-${s.code}" class="sub-toggle">${isOpen ? "收起 ▴" : "财报 ▾"}</span>
         </div>
-        <div id="fin-drawer-${s.code}" class="drawer-anim ${isOpen ? "open" : ""}">
+        <div id="fin-drawer-${scope}-${s.code}" class="drawer-anim ${isOpen ? "open" : ""}">
           <div class="drawer-inner">
             <div class="fin-drawer">
               ${cumHtml}
@@ -1114,7 +1402,7 @@
               </table>
               <div class="fin-footnote">
                 <span>绿盈增 · 黄盈降 · 红亏损（新→旧）</span>
-                <span class="num">截至 ${selectedDate}</span>
+                <span class="num">截至 ${escapeHtml(dateLabel)}</span>
               </div>
             </div>
           </div>
@@ -1126,6 +1414,7 @@
       const q = document.getElementById("searchInput").value.trim().toLowerCase();
       let items = currentStocks.filter(s => {
         const hasRisk = (s.riskNotices || []).length > 0;
+        if (currentFilter === "FAV" && !favoriteCodes.has(s.code)) return false;
         if (currentFilter === "STREAK" && s.consecutiveDropDays < 2) return false;
         if (currentFilter === "LIMIT" && !s.isOneLineLimitDown) return false;
         if (currentFilter === "NO_LIMIT" && s.isOneLineLimitDown) return false;
@@ -1154,29 +1443,226 @@
         const tags = [];
         if (s.consecutiveDropDays >= 2) tags.push(`<span class="tag tag-streak">连续${s.consecutiveDropDays}天</span>`);
         if (s.isOneLineLimitDown) tags.push(`<span class="tag tag-limit">一字跌停</span>`);
+        const isFav = favoriteCodes.has(s.code);
         return `
           <div class="card">
-            <a class="card-main" href="${url}">
-              <div class="card-left">
-                <div class="stock-top">
-                  <span class="stock-name">${escapeHtml(s.name)}</span>
-                  <span class="stock-meta num">${s.exchange === "SH" ? "SH" : "SZ"} ${s.code}</span>
+            <div class="card-main">
+              <a class="card-link" href="${url}">
+                <div class="card-left">
+                  <div class="stock-top">
+                    <span class="stock-name">${escapeHtml(s.name)}</span>
+                    <span class="stock-meta num">${s.exchange === "SH" ? "SH" : "SZ"} ${s.code}</span>
+                  </div>
+                  ${tags.length ? `<div class="tags">${tags.join("")}</div>` : ""}
                 </div>
-                ${tags.length ? `<div class="tags">${tags.join("")}</div>` : ""}
-              </div>
-              <div class="card-right">
-                ${formatPctSplit(s.pctChg)}
-                <div class="close-hint num">收 ${Number(s.close).toFixed(2)} &rsaquo;</div>
-              </div>
-            </a>
-            ${renderRiskSection(s)}
-            ${renderFinSection(s)}
+                <div class="card-right">
+                  ${formatPctSplit(s.pctChg)}
+                  <div class="close-hint num">收 ${Number(s.close).toFixed(2)} &rsaquo;</div>
+                </div>
+              </a>
+              <button type="button" class="fav-btn ${isFav ? "active" : ""}" onclick="toggleFavorite('${s.code}')" aria-label="${isFav ? "取消收藏" : "加入收藏"}">${isFav ? ICON_STAR_FILLED : ICON_STAR_OUTLINE}</button>
+            </div>
+            ${renderRiskSection(s, "main")}
+            ${renderFinSection(s, "main")}
           </div>
         `;
       }).join("");
 
       footerEl.textContent = `已显示 ${items.length} / ${currentStocks.length} 只 · 业绩按公告日防未来函数匹配`;
       footerEl.style.display = "block";
+    }
+
+    function openFavModal() {
+      const modal = document.getElementById("favModal");
+      modal.classList.add("open");
+      document.body.style.overflow = "hidden";
+      editingFavNoteCode = null;
+      renderFavList();
+      loadFavorites(true);
+    }
+
+    function closeFavModal() {
+      document.getElementById("favModal").classList.remove("open");
+      editingFavNoteCode = null;
+      if (!document.getElementById("noticeModal").classList.contains("open")) {
+        document.body.style.overflow = "";
+      }
+    }
+
+    function onFavMaskClick(event) {
+      if (event.target && event.target.id === "favModal") closeFavModal();
+    }
+
+    function cycleFavSort() {
+      favSortMode = favSortMode === "ADDED" ? "CODE" : "ADDED";
+      document.getElementById("favSortBtn").textContent = favSortMode === "ADDED" ? "最新收藏 ↓" : "代码 ↑";
+      renderFavList();
+    }
+
+    function getFilteredFavorites() {
+      const inputEl = document.getElementById("favSearchInput");
+      const q = inputEl ? inputEl.value.trim().toLowerCase() : "";
+      let items = favoriteItems.filter(it => {
+        if (!q) return true;
+        return (
+          String(it.code || "").includes(q)
+          || String(it.name || "").toLowerCase().includes(q)
+          || String(it.note || "").toLowerCase().includes(q)
+        );
+      });
+      items = items.slice().sort((a, b) => {
+        if (favSortMode === "CODE") return String(a.code).localeCompare(String(b.code));
+        return String(b.addedAt || "").localeCompare(String(a.addedAt || ""));
+      });
+      return items;
+    }
+
+    function startEditFavNote(code) {
+      editingFavNoteCode = code;
+      renderFavList();
+      const input = document.getElementById(`fav-note-input-${code}`);
+      if (input) {
+        input.focus();
+        input.setSelectionRange(input.value.length, input.value.length);
+      }
+    }
+
+    function cancelEditFavNote() {
+      editingFavNoteCode = null;
+      renderFavList();
+    }
+
+    async function saveFavNote(code) {
+      const input = document.getElementById(`fav-note-input-${code}`);
+      if (!input) return;
+      const nextNote = input.value.trim();
+      try {
+        const res = await fetch(apiUrl(`/api/favorites/${encodeURIComponent(code)}`), {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ note: nextNote }),
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.detail || `HTTP ${res.status}`);
+        favoriteItems = favoriteItems.map(it => it.code === code ? { ...it, note: data.item ? data.item.note : nextNote } : it);
+        editingFavNoteCode = null;
+        renderFavList();
+        showToast("备注已保存");
+      } catch (e) {
+        showToast("备注保存失败：" + e.message);
+      }
+    }
+
+    function jumpToFavoriteDate(dateStr) {
+      if (!dateStr) return;
+      if (!tradingDates.includes(dateStr)) {
+        showToast(`${dateStr} 不在当前近1年历史窗口内`);
+        return;
+      }
+      closeFavModal();
+      loadDay(dateStr);
+    }
+
+    async function copyFavoriteCodes() {
+      const items = getFilteredFavorites();
+      if (items.length === 0) {
+        showToast("暂无可复制的股票代码");
+        return;
+      }
+      const text = items.map(it => it.code).join("\n");
+      try {
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          await navigator.clipboard.writeText(text);
+        } else {
+          const ta = document.createElement("textarea");
+          ta.value = text;
+          ta.style.position = "fixed";
+          ta.style.opacity = "0";
+          document.body.appendChild(ta);
+          ta.select();
+          document.execCommand("copy");
+          document.body.removeChild(ta);
+        }
+        showToast(`已复制 ${items.length} 只股票代码`);
+      } catch (e) {
+        showToast("复制失败，请手动复制");
+      }
+    }
+
+    function renderFavList() {
+      const bodyEl = document.getElementById("favBody");
+      const footEl = document.getElementById("favModalFootNote");
+      if (!bodyEl) return;
+      if (footEl) {
+        footEl.textContent = favAsOfDate
+          ? `服务端同步 · 财报与近14天公告截至 ${favAsOfDate}`
+          : "服务端同步 · 挂载最新财报与近14天公告";
+      }
+
+      const items = getFilteredFavorites();
+      if (items.length === 0) {
+        bodyEl.innerHTML = `<div class="empty">${favoriteItems.length === 0 ? "还没有收藏个股，点击列表右侧 ☆ 即可收藏" : "无匹配的收藏个股"}</div>`;
+        return;
+      }
+
+      const loadingHint = favLoadingDetails
+        ? `<div class="fav-sync-hint">正在更新最新财报与近14天公告…</div>`
+        : "";
+
+      bodyEl.innerHTML = loadingHint + items.map(item => {
+        const url = `https://m.10jqka.com.cn/stockpage/hs_${item.code}/`;
+        const snap = item.snapshot || null;
+        const tags = [];
+        if (snap && Number(snap.consecutiveDropDays) >= 2) {
+          tags.push(`<span class="tag tag-streak">收时连续${snap.consecutiveDropDays}天</span>`);
+        }
+        if (snap && snap.isOneLineLimitDown) {
+          tags.push(`<span class="tag tag-limit">一字跌停</span>`);
+        }
+
+        const rightHtml = snap && snap.pctChg !== undefined && snap.pctChg !== null
+          ? `${formatPctSplit(snap.pctChg)}${snap.close !== undefined && snap.close !== null ? `<div class="close-hint num">收 ${Number(snap.close).toFixed(2)} &rsaquo;</div>` : ""}`
+          : `<div class="close-hint">行情 &rsaquo;</div>`;
+
+        const isEditing = editingFavNoteCode === item.code;
+        const noteSectionHtml = isEditing
+          ? `
+            <div class="fav-note-editor">
+              <input id="fav-note-input-${item.code}" class="fav-note-input" type="text" maxlength="200" value="${escapeHtml(item.note || "")}" placeholder="写一句复盘备注…" onkeydown="if(event.key==='Enter'){saveFavNote('${item.code}');}else if(event.key==='Escape'){cancelEditFavNote();}" />
+              <button type="button" class="fav-note-save" onclick="saveFavNote('${item.code}')">保存</button>
+              <button type="button" class="fav-note-cancel" onclick="cancelEditFavNote()">取消</button>
+            </div>
+          `
+          : `
+            <div class="fav-meta-bar">
+              <button type="button" class="fav-note-btn ${item.note ? "" : "empty-note"}" onclick="startEditFavNote('${item.code}')">${item.note ? `备注：${escapeHtml(item.note)}` : "+ 添加复盘备注"}</button>
+              ${item.addedDate ? `<button type="button" class="fav-date-btn num" onclick="jumpToFavoriteDate('${escapeHtml(item.addedDate)}')">收于 ${escapeHtml(item.addedDate.slice(5))} &rsaquo;</button>` : ""}
+            </div>
+          `;
+
+        return `
+          <div class="card">
+            <div class="card-main">
+              <a class="card-link" href="${url}">
+                <div class="card-left">
+                  <div class="stock-top">
+                    <span class="stock-name">${escapeHtml(item.name)}</span>
+                    <span class="stock-meta num">${item.exchange === "SH" ? "SH" : "SZ"} ${item.code}</span>
+                  </div>
+                  ${tags.length ? `<div class="tags">${tags.join("")}</div>` : ""}
+                </div>
+                <div class="card-right">
+                  ${rightHtml}
+                </div>
+              </a>
+              <button type="button" class="fav-btn active" onclick="toggleFavorite('${item.code}', 'fav')" aria-label="取消收藏">${ICON_STAR_FILLED}</button>
+            </div>
+            ${noteSectionHtml}
+            ${renderRiskSection(item, "fav")}
+            ${renderFinSection(item, "fav", favAsOfDate)}
+          </div>
+        `;
+      }).join("");
     }
 
     async function triggerToday() {
@@ -1198,7 +1684,12 @@
     }
 
     function onNoticeMaskClick(event) { if (event.target && event.target.id === "noticeModal") closeNoticeModal(); }
-    function closeNoticeModal() { document.getElementById("noticeModal").classList.remove("open"); document.body.style.overflow = ""; }
+    function closeNoticeModal() {
+      document.getElementById("noticeModal").classList.remove("open");
+      if (!document.getElementById("favModal").classList.contains("open")) {
+        document.body.style.overflow = "";
+      }
+    }
 
     function renderNoticeDetail(notice, stockName, detail) {
       const bodyEl = document.getElementById("noticeModalBody");
@@ -1221,8 +1712,9 @@
       footNote.textContent = "站内直读 · 无需离开微信";
     }
 
-    async function openNoticeModal(stockCode, noticeIdx) {
-      const stock = currentStocks.find(item => item.code === stockCode);
+    async function openNoticeModal(stockCode, noticeIdx, source = "main") {
+      const pool = source === "fav" ? favoriteItems : currentStocks;
+      const stock = pool.find(item => item.code === stockCode);
       const notice = stock && stock.riskNotices ? stock.riskNotices[noticeIdx] : null;
       if (!notice || !notice.artCode) return;
       const modal = document.getElementById("noticeModal");
@@ -1253,7 +1745,12 @@
       }
     }
 
-    document.addEventListener("keydown", e => { if (e.key === "Escape") closeNoticeModal(); });
+    document.addEventListener("keydown", e => {
+      if (e.key === "Escape") {
+        if (document.getElementById("noticeModal").classList.contains("open")) closeNoticeModal();
+        else if (document.getElementById("favModal").classList.contains("open")) closeFavModal();
+      }
+    });
     window.addEventListener("scroll", () => {
       document.getElementById("toTopBtn").classList.toggle("show", window.scrollY > 480);
     }, { passive: true });
@@ -1264,6 +1761,7 @@
     window.addEventListener("resize", updateChipFade);
     const urlThreshold = Number(params.get("threshold"));
     if (Number.isFinite(urlThreshold) && urlThreshold >= 5 && urlThreshold <= 20) activeThresholdPct = urlThreshold;
+    loadFavorites(false);
     loadManifest(false);
   </script>
 </body>

@@ -4,6 +4,7 @@ import hmac
 import json
 import logging
 from contextlib import asynccontextmanager
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Dict, List, Optional
 
@@ -12,6 +13,7 @@ from apscheduler.triggers.cron import CronTrigger
 from fastapi import Depends, FastAPI, Header, HTTPException, Query
 from fastapi.responses import FileResponse, HTMLResponse, PlainTextResponse
 from fastapi.staticfiles import StaticFiles
+from pydantic import BaseModel
 
 from pipeline.src.financials import (
     attach_financials_to_stocks,
@@ -33,11 +35,39 @@ from pipeline.src.storage import (
 )
 
 from .config import ServerConfig
+from .favorites import (
+    delete_favorite,
+    load_favorites,
+    update_favorite_note,
+    upsert_favorite,
+)
 from .jobs import (
     run_evening_recheck,
     run_fast_daily_snapshot_and_push,
 )
 from .wecom_crypto import verify_and_decrypt_wecom_echostr
+
+CST = timezone(timedelta(hours=8))
+
+
+class FavoriteSnapshotPayload(BaseModel):
+    close: Optional[float] = None
+    pctChg: Optional[float] = None
+    consecutiveDropDays: Optional[int] = None
+    isOneLineLimitDown: Optional[bool] = None
+
+
+class FavoriteCreateRequest(BaseModel):
+    code: str
+    name: str = ""
+    exchange: Optional[str] = None
+    addedDate: Optional[str] = None
+    snapshot: Optional[FavoriteSnapshotPayload] = None
+    note: Optional[str] = None
+
+
+class FavoriteNoteUpdateRequest(BaseModel):
+    note: str = ""
 
 logging.basicConfig(
     level=logging.INFO,
@@ -313,6 +343,87 @@ def create_app(config: Optional[ServerConfig] = None) -> FastAPI:
                 "truncated": False,
                 "error": "正文加载失败，可稍后重试或用浏览器打开 PDF",
             }
+
+    @app.get("/api/favorites", dependencies=[Depends(verify_access)])
+    def api_list_favorites(
+        include_details: bool = Query(default=True),
+    ) -> Dict[str, object]:
+        items = load_favorites(cfg.data_dir)
+        manifest = read_manifest()
+        as_of_date = str(manifest.get("latestDate") or "").strip() or datetime.now(CST).date().isoformat()
+
+        if include_details and items:
+            quarters_map, cumulative_map = get_financials_maps()
+            items = attach_financials_to_stocks(
+                items,
+                quarters_map,
+                as_of_date,
+                cumulative_by_code=cumulative_map,
+            )
+            items = attach_risk_notices_to_stocks(
+                items,
+                trade_date=as_of_date,
+                data_dir=cfg.data_dir,
+                include_post_close=True,
+            )
+
+        return {
+            "asOfDate": as_of_date,
+            "total": len(items),
+            "items": items,
+        }
+
+    @app.post("/api/favorites", dependencies=[Depends(verify_access)])
+    def api_upsert_favorite(body: FavoriteCreateRequest) -> Dict[str, object]:
+        manifest = read_manifest()
+        default_date = str(manifest.get("latestDate") or "").strip() or datetime.now(CST).date().isoformat()
+        snapshot_dict = body.snapshot.model_dump(exclude_none=True) if body.snapshot else None
+        try:
+            item, total = upsert_favorite(
+                cfg.data_dir,
+                code=body.code,
+                name=body.name,
+                exchange=body.exchange,
+                added_date=body.addedDate or default_date,
+                snapshot=snapshot_dict,
+                note=body.note,
+            )
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+        return {
+            "status": "ok",
+            "item": item,
+            "total": total,
+        }
+
+    @app.patch("/api/favorites/{code}", dependencies=[Depends(verify_access)])
+    def api_update_favorite_note(
+        code: str,
+        body: FavoriteNoteUpdateRequest,
+    ) -> Dict[str, object]:
+        try:
+            item = update_favorite_note(cfg.data_dir, code=code, note=body.note)
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+        if item is None:
+            raise HTTPException(status_code=404, detail=f"Favorite {code} not found")
+        return {
+            "status": "ok",
+            "item": item,
+        }
+
+    @app.delete("/api/favorites/{code}", dependencies=[Depends(verify_access)])
+    def api_delete_favorite(code: str) -> Dict[str, object]:
+        try:
+            deleted, total = delete_favorite(cfg.data_dir, code)
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+        return {
+            "status": "ok",
+            "code": code.strip(),
+            "deleted": deleted,
+            "total": total,
+        }
 
     @app.post("/api/trigger-today", dependencies=[Depends(verify_access)])
     def api_trigger_today(

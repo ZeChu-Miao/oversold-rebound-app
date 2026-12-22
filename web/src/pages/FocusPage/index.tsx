@@ -80,7 +80,7 @@ export function FocusPage() {
   const toggleFavorite = useFavoritesStore((s) => s.toggleFavorite);
 
   const [tradingDates, setTradingDates] = useState<string[]>([]);
-  const [dayCounts, setDayCounts] = useState<Record<string, number>>({});
+  const [dayCounts, setDayCounts] = useState<Record<string, number | null>>({});
   const [latestDate, setLatestDate] = useState('');
   const [selectedDate, setSelectedDate] = useState('');
   const [stocks, setStocks] = useState<FocusStock[]>([]);
@@ -128,9 +128,13 @@ export function FocusPage() {
         }
         const resolvedLatest = data.latestDate || latestDate;
         if (data.latestDate) setLatestDate(data.latestDate);
-        setSelectedDate(data.date || targetDate || '');
+        const resolvedDate = data.date || targetDate || '';
+        setSelectedDate(resolvedDate);
         const nextStocks = data.stocks || [];
         setStocks(nextStocks);
+        if (resolvedDate) {
+          setDayCounts((prev) => ({ ...prev, [resolvedDate]: nextStocks.length }));
+        }
 
         if (data.date && resolvedLatest && data.date < resolvedLatest) {
           histCacheRef.current.set(data.date, nextStocks);
@@ -220,11 +224,18 @@ export function FocusPage() {
               value={selectedDate}
               onChange={(e) => void loadFocusDay(e.target.value, false)}
             >
-              {tradingDates.map((d) => (
-                <option key={d} value={d}>
-                  {`${d.slice(5)} ${weekdayLabel(d)} · ${dayCounts[d] ?? 0}只 (${d.slice(0, 4)})`}
-                </option>
-              ))}
+              {tradingDates.map((d) => {
+                const cnt = dayCounts[d];
+                const label =
+                  cnt !== undefined && cnt !== null
+                    ? `${d.slice(5)} ${weekdayLabel(d)} · ${cnt}只 (${d.slice(0, 4)})`
+                    : `${d.slice(5)} ${weekdayLabel(d)} (${d.slice(0, 4)})`;
+                return (
+                  <option key={d} value={d}>
+                    {label}
+                  </option>
+                );
+              })}
             </select>
           </label>
           {tradingDates.length > 0 && selectedDate && selectedDate !== tradingDates[0] && (

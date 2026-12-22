@@ -128,7 +128,7 @@ export interface FocusResponse {
   total: number;
   stocks: FocusStock[];
   tradingDates?: string[];
-  dayCounts?: Record<string, number>;
+  dayCounts?: Record<string, number | null>;
 }
 
 export type AppTab = 'review' | 'focus' | 'favorites';

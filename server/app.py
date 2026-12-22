@@ -44,6 +44,11 @@ from .favorites import (
     update_favorite_note,
     upsert_favorite,
 )
+from .focus_counts import (
+    has_delisting_risk,
+    resolve_exact_day_counts,
+    save_focus_count,
+)
 from .jobs import (
     run_evening_recheck,
     run_fast_daily_snapshot_and_push,
@@ -462,15 +467,16 @@ def create_app(config: Optional[ServerConfig] = None) -> FastAPI:
         if is_historical and hist_key in focus_hist_cache:
             stocks = focus_hist_cache[hist_key]
         else:
-            stocks = filter_consecutive_drops_with_events(
+            candidates = filter_consecutive_drops_with_events(
                 days_data,
                 trade_date=target_date,
                 threshold_pct=active_threshold,
                 min_consecutive_days=min_days,
             )
-            if stocks:
+            raw_count = len(candidates)
+            if candidates:
                 stocks = attach_financials_to_stocks(
-                    stocks,
+                    candidates,
                     quarters_map,
                     target_date,
                     cumulative_by_code=cumulative_map,
@@ -481,15 +487,19 @@ def create_app(config: Optional[ServerConfig] = None) -> FastAPI:
                     data_dir=cfg.data_dir,
                     include_post_close=(target_date == latest_date),
                 )
-                stocks = [
-                    s
-                    for s in stocks
-                    if not any(
-                        isinstance(n, dict) and n.get("category") == "退市风险"
-                        for n in (s.get("riskNotices") or [])
-                    )
-                ]
+                stocks = [s for s in stocks if not has_delisting_risk(s)]
                 stocks.sort(key=_performance_sort_key)
+            else:
+                stocks = []
+
+            save_focus_count(
+                cfg.data_dir,
+                target_date,
+                count=len(stocks),
+                raw_count=raw_count,
+                threshold_pct=active_threshold,
+                min_days=min_days,
+            )
 
             if is_historical:
                 if len(focus_hist_cache) >= 64:
@@ -515,7 +525,15 @@ def create_app(config: Optional[ServerConfig] = None) -> FastAPI:
         }
         if include_dates:
             resp["tradingDates"] = list(reversed(sorted_dates))
-            resp["dayCounts"] = get_focus_day_counts_cached(days_data, active_threshold, min_days)
+            raw_day_counts = get_focus_day_counts_cached(days_data, active_threshold, min_days)
+            exact_day_counts = resolve_exact_day_counts(
+                cfg.data_dir,
+                raw_day_counts,
+                threshold_pct=active_threshold,
+                min_days=min_days,
+            )
+            exact_day_counts[target_date] = len(stocks)
+            resp["dayCounts"] = exact_day_counts
         return resp
 
     @app.get("/api/notices/{art_code}", dependencies=[Depends(verify_access)])

@@ -27,6 +27,7 @@ from pipeline.src.storage import (
 )
 
 from .config import ServerConfig
+from .focus_counts import has_delisting_risk, save_focus_count
 from .notifier import send_wechat_notifications
 
 logger = logging.getLogger(__name__)
@@ -208,7 +209,7 @@ def run_fast_daily_snapshot_and_push(
                     actual_date,
                 )
 
-        # Pre-warm risk notice cache for today's focus candidates (>6% consecutive >=2 days)
+        # Pre-warm risk notice cache & persist exact focus count for today (>6% consecutive >=2 days)
         try:
             focus_candidates = filter_consecutive_drops_with_events(
                 merged,
@@ -217,11 +218,29 @@ def run_fast_daily_snapshot_and_push(
                 min_consecutive_days=2,
             )
             if focus_candidates:
-                attach_risk_notices_to_stocks(
+                focus_enriched = attach_risk_notices_to_stocks(
                     focus_candidates,
                     trade_date=actual_date,
                     data_dir=config.data_dir,
                     include_post_close=True,
+                )
+                exact_focus_cnt = sum(1 for s in focus_enriched if not has_delisting_risk(s))
+                save_focus_count(
+                    config.data_dir,
+                    actual_date,
+                    count=exact_focus_cnt,
+                    raw_count=len(focus_candidates),
+                    threshold_pct=6.0,
+                    min_days=2,
+                )
+            else:
+                save_focus_count(
+                    config.data_dir,
+                    actual_date,
+                    count=0,
+                    raw_count=0,
+                    threshold_pct=6.0,
+                    min_days=2,
                 )
         except Exception as exc:
             logger.debug("Focus risk notice pre-warm skipped for %s: %s", actual_date, exc)

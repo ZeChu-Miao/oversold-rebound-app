@@ -862,7 +862,8 @@ class FastApiEndpointTests(unittest.TestCase):
                 self.assertEqual(payload["date"], "2026-12-18")
                 self.assertEqual(payload["latestDate"], "2026-12-18")
                 self.assertEqual(payload["tradingDates"], ["2026-12-18", "2026-12-17"])
-                self.assertEqual(payload["dayCounts"], {"2026-12-17": 0, "2026-12-18": 4})
+                # Exact count after excluding delisting risk (3, not raw 4!)
+                self.assertEqual(payload["dayCounts"], {"2026-12-17": 0, "2026-12-18": 3})
 
                 # 600004 (delisting risk) silently excluded, 600005 (1-day drop) excluded
                 # Remaining sorted by performance: 600001 (2x growth) -> 600002 (1x growth, 1x loss, clarify kept) -> 600003 (loss)
@@ -874,6 +875,25 @@ class FastApiEndpointTests(unittest.TestCase):
                 hist = client.get("/api/focus?date=2026-12-17&token=secret123")
                 self.assertEqual(hist.status_code, 200)
                 self.assertEqual(hist.json()["total"], 0)
+
+            # Verify backfill_focus_counts persists exact counts and invalidates on rawCount change
+            from server.focus_counts import backfill_focus_counts, resolve_exact_day_counts
+
+            with patch("server.focus_counts.attach_risk_notices_to_stocks", side_effect=fake_risk):
+                bf = backfill_focus_counts(data_dir, force=True)
+                self.assertEqual(bf["status"], "ok")
+                self.assertEqual(bf["computed"], 1)
+                self.assertEqual(bf["zeroDays"], 1)
+
+            self.assertEqual(
+                resolve_exact_day_counts(data_dir, {"2026-12-17": 0, "2026-12-18": 4}),
+                {"2026-12-17": 0, "2026-12-18": 3},
+            )
+            # If rawCount changes (e.g. evening verify updated the day), cached count is invalidated (None)
+            self.assertEqual(
+                resolve_exact_day_counts(data_dir, {"2026-12-17": 0, "2026-12-18": 5}),
+                {"2026-12-17": 0, "2026-12-18": None},
+            )
 
 
 if __name__ == "__main__":

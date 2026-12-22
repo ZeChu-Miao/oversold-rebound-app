@@ -5,6 +5,7 @@ import json
 import logging
 
 from .config import ServerConfig
+from .focus_counts import backfill_focus_counts
 from .jobs import (
     run_authoritative_daily_verify,
     run_fast_daily_snapshot_and_push,
@@ -42,6 +43,8 @@ def main() -> None:
     sub.add_parser("verify-today", help="Run authoritative Baostock verification for latest closed day")
     p_fin = sub.add_parser("sync-financials", help="Sync Main Board single-quarter net profit records")
     p_fin.add_argument("--periods", type=int, default=14, help="Number of recent quarter-end periods to fetch")
+    p_focus = sub.add_parser("backfill-focus", help="Backfill exact delisting-excluded focus counts for all dates")
+    p_focus.add_argument("--force", action="store_true", help="Recompute all dates even if already cached")
     sub.add_parser("test-push", help="Send a test message to your personal WeChat via WeCom app")
 
     args = parser.parse_args()
@@ -61,6 +64,8 @@ def main() -> None:
         result = run_authoritative_daily_verify(cfg)
     elif args.command == "sync-financials":
         result = run_sync_financials(cfg, periods=args.periods)
+    elif args.command == "backfill-focus":
+        result = backfill_focus_counts(cfg.data_dir, force=args.force)
     elif args.command == "test-push":
         result = run_test_push(cfg)
     else:

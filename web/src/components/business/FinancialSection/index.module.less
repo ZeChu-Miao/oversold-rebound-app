@@ -1,0 +1,158 @@
+.subRow {
+  margin: 0 14px;
+  padding: 8px 0;
+  border-top: 1px solid var(--hairline);
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  cursor: pointer;
+  user-select: none;
+}
+
+.subLeft {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+  flex: 1;
+  font-size: 12px;
+  color: var(--text-secondary);
+}
+
+.subText {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  min-width: 0;
+}
+
+.subToggle {
+  font-size: 11px;
+  color: var(--muted);
+  font-weight: 500;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.finBars {
+  display: inline-flex;
+  align-items: center;
+  gap: 2.5px;
+  flex-shrink: 0;
+}
+
+.finBarSeg {
+  width: 12px;
+  height: 4.5px;
+  border-radius: 2px;
+  display: inline-block;
+}
+
+.drawerAnim {
+  display: grid;
+  grid-template-rows: 0fr;
+  transition: grid-template-rows 0.22s ease;
+}
+
+.open {
+  grid-template-rows: 1fr;
+}
+
+.drawerInner {
+  overflow: hidden;
+}
+
+.finDrawer {
+  margin: 0 14px;
+  padding: 8px 0 12px;
+  border-top: 1px dashed var(--hairline-strong);
+}
+
+.cumRow {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 10px;
+  margin-bottom: 8px;
+  background: var(--surface-soft);
+  border-radius: 8px;
+  font-size: 12px;
+}
+
+.cumLeft {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-weight: 600;
+  color: var(--text);
+}
+
+.cumTag {
+  font-size: 10px;
+  font-weight: 500;
+  color: var(--muted);
+  border: 1px solid var(--hairline-strong);
+  padding: 0 4px;
+  border-radius: 4px;
+  line-height: 1.45;
+}
+
+.cumRight {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.cumProfit {
+  font-weight: 600;
+  color: var(--text);
+}
+
+.finTable {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12px;
+
+  th {
+    text-align: left;
+    font-weight: 500;
+    color: var(--muted);
+    padding: 3px 0 5px;
+    font-size: 11px;
+  }
+
+  td {
+    padding: 5px 0;
+    border-top: 1px solid var(--hairline);
+    color: var(--text-secondary);
+  }
+}
+
+.alignRight {
+  text-align: right !important;
+}
+
+.profitCell {
+  color: var(--text) !important;
+  font-weight: 500;
+}
+
+.yoyPos {
+  color: var(--rise) !important;
+  font-weight: 600;
+}
+
+.yoyNeg {
+  color: var(--drop) !important;
+  font-weight: 600;
+}
+
+.footnote {
+  margin-top: 7px;
+  font-size: 10.5px;
+  color: var(--muted);
+  display: flex;
+  justify-content: space-between;
+}

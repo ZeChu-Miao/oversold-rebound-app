@@ -22,6 +22,8 @@ tar --exclude='.git' \
     --exclude='data' \
     --exclude='__pycache__' \
     --exclude='.DS_Store' \
+    --exclude='web/node_modules' \
+    --exclude='web/dist' \
     -czf - -C "$ROOT_DIR" . \
   | ssh "$TARGET" "tar -xzf - -C ${REMOTE_DIR}"
 

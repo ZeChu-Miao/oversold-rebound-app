@@ -1,0 +1,131 @@
+.cardMain {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 0 6px 0 0;
+}
+
+.cardLink {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+  padding: 13px 6px 10px 14px;
+  text-decoration: none;
+  color: inherit;
+  transition: background 0.12s ease;
+
+  &:active {
+    background: var(--surface-soft);
+  }
+}
+
+.cardLeft {
+  min-width: 0;
+  flex: 1;
+}
+
+.stockTop {
+  display: flex;
+  align-items: baseline;
+  gap: 7px;
+  min-width: 0;
+}
+
+.stockName {
+  font-size: 15.5px;
+  font-weight: 650;
+  letter-spacing: -0.015em;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.stockMeta {
+  font-size: 11.5px;
+  color: var(--muted);
+  white-space: nowrap;
+}
+
+.tags {
+  display: flex;
+  gap: 5px;
+  margin-top: 6px;
+  flex-wrap: wrap;
+}
+
+.tag {
+  font-size: 10.5px;
+  font-weight: 600;
+  padding: 2px 7px;
+  border-radius: 5px;
+  line-height: 1.3;
+}
+
+.tagStreak {
+  background: var(--streak-bg);
+  color: var(--streak-fg);
+}
+
+.tagLimit {
+  background: var(--limit-bg);
+  color: var(--limit-fg);
+}
+
+.cardRight {
+  text-align: right;
+  flex-shrink: 0;
+}
+
+.pctWrap {
+  display: inline-flex;
+  align-items: baseline;
+  justify-content: flex-end;
+  color: var(--drop);
+  font-weight: 700;
+  letter-spacing: -0.03em;
+  line-height: 1.1;
+}
+
+.pctInt {
+  font-size: 19px;
+}
+
+.pctDec {
+  font-size: 13.5px;
+  font-weight: 600;
+  opacity: 0.88;
+}
+
+.closeHint {
+  font-size: 11px;
+  color: var(--muted);
+  margin-top: 3px;
+  white-space: nowrap;
+}
+
+.favBtn {
+  width: 34px;
+  height: 34px;
+  border: none;
+  background: transparent;
+  color: var(--muted);
+  border-radius: 10px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: transform 0.12s ease, color 0.15s ease, background 0.15s ease;
+
+  &:active {
+    transform: scale(0.88);
+    background: var(--surface-soft);
+  }
+}
+
+.favBtnActive {
+  color: var(--fav);
+}

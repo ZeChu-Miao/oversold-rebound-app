@@ -76,6 +76,13 @@ logging.basicConfig(
 logger = logging.getLogger(__name__)
 
 STATIC_DIR = Path(__file__).resolve().parent / "static"
+WEB_DIST_DIR = Path(__file__).resolve().parent.parent / "web" / "dist"
+
+
+def resolve_frontend_dir() -> Path:
+    if (WEB_DIST_DIR / "index.html").exists():
+        return WEB_DIST_DIR
+    return STATIC_DIR
 
 
 def create_app(config: Optional[ServerConfig] = None) -> FastAPI:
@@ -240,9 +247,17 @@ def create_app(config: Optional[ServerConfig] = None) -> FastAPI:
     def wecom_callback_event() -> PlainTextResponse:
         return PlainTextResponse(content="success")
 
+    frontend_dir = resolve_frontend_dir()
+
     @app.get("/", response_class=HTMLResponse, dependencies=[Depends(verify_access)])
     def review_page() -> FileResponse:
-        return FileResponse(STATIC_DIR / "index.html")
+        index_file = frontend_dir / "index.html"
+        if not index_file.exists():
+            raise HTTPException(
+                status_code=503,
+                detail="Frontend bundle not built. Run 'cd web && npm run build'.",
+            )
+        return FileResponse(index_file)
 
     @app.get("/api/manifest", dependencies=[Depends(verify_access)])
     def api_manifest(
@@ -441,6 +456,10 @@ def create_app(config: Optional[ServerConfig] = None) -> FastAPI:
         if trade_date:
             invalidate_risk_cache_for_date(cfg.data_dir, trade_date)
         return result
+
+    static_assets_dir = frontend_dir / "static"
+    if static_assets_dir.exists():
+        app.mount("/static", StaticFiles(directory=str(static_assets_dir)), name="static")
 
     if cfg.data_dir.exists():
         app.mount("/data", StaticFiles(directory=str(cfg.data_dir)), name="data")

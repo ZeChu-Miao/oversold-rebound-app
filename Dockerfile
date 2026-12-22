@@ -1,3 +1,12 @@
+FROM node:22-alpine AS web-builder
+
+WORKDIR /app/web
+COPY web/package.json web/package-lock.json ./
+RUN npm ci --registry=https://registry.npmmirror.com
+
+COPY web ./
+RUN npm run build
+
 FROM python:3.11-slim
 
 ENV PYTHONDONTWRITEBYTECODE=1 \
@@ -13,6 +22,7 @@ RUN pip install --no-cache-dir -i https://mirrors.aliyun.com/pypi/simple/ -r /ap
 
 COPY pipeline /app/pipeline
 COPY server /app/server
+COPY --from=web-builder /app/web/dist /app/server/static
 
 RUN mkdir -p /app/data
 

@@ -1,0 +1,149 @@
+.dateRow {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0 14px 10px;
+}
+
+.stepBtn {
+  width: 30px;
+  height: 30px;
+  border: 1px solid var(--hairline);
+  background: var(--surface-soft);
+  color: var(--text-secondary);
+  border-radius: 8px;
+  font-size: 15px;
+  line-height: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  flex-shrink: 0;
+
+  &:active {
+    transform: scale(0.95);
+  }
+
+  &:disabled {
+    opacity: 0.3;
+    cursor: not-allowed;
+  }
+}
+
+.datePill {
+  flex: 1;
+  min-width: 0;
+  height: 30px;
+  padding: 0 22px 0 10px;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.latestBtn {
+  height: 30px;
+  border: none;
+  background: var(--accent);
+  color: var(--accent-fg);
+  border-radius: 8px;
+  padding: 0 10px;
+  font-size: 11.5px;
+  font-weight: 600;
+  line-height: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  white-space: nowrap;
+  flex-shrink: 0;
+  font-family: inherit;
+}
+
+.reviewBanner {
+  background: var(--banner-bg);
+  color: var(--banner-fg);
+  padding: 6px 14px;
+  font-size: 11.5px;
+  font-weight: 500;
+  border-bottom: 1px solid var(--hairline);
+}
+
+.controls {
+  padding: 10px 14px 6px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.chips {
+  display: flex;
+  gap: 5px;
+  overflow-x: auto;
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+  padding: 1px 0;
+
+  &::-webkit-scrollbar {
+    display: none;
+  }
+}
+
+.fadeRight {
+  -webkit-mask-image: linear-gradient(to right, #000 0, #000 calc(100% - 24px), transparent 100%);
+  mask-image: linear-gradient(to right, #000 0, #000 calc(100% - 24px), transparent 100%);
+}
+
+.chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 3.5px;
+  border: 1px solid var(--hairline);
+  background: var(--surface);
+  color: var(--text-secondary);
+  border-radius: 999px;
+  padding: 5px 9px;
+  font-size: 11.5px;
+  font-weight: 500;
+  line-height: 1.2;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background 0.15s ease, color 0.15s ease, transform 0.1s ease;
+  font-family: inherit;
+
+  &:active {
+    transform: scale(0.96);
+  }
+}
+
+.chipCount {
+  font-size: 10.5px;
+  font-weight: 600;
+  color: var(--muted);
+}
+
+.chipActive {
+  background: var(--accent);
+  color: var(--accent-fg);
+  border-color: transparent;
+  font-weight: 600;
+
+  .chipCount {
+    color: inherit;
+    opacity: 0.78;
+  }
+}
+
+.toolRow {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.finSelect {
+  height: 32px;
+  background: var(--surface);
+  font-size: 11.5px;
+  font-weight: 500;
+  color: var(--text-secondary);
+  border-radius: 9px;
+  flex-shrink: 0;
+}

@@ -1,0 +1,10 @@
+.git
+.venv
+venv
+data
+.env
+__pycache__
+*.pyc
+.DS_Store
+web/node_modules
+web/dist

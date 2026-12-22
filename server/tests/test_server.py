@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import base64
 import json
+import re
 import struct
 import tempfile
 import unittest
@@ -334,15 +335,15 @@ class FastApiEndpointTests(unittest.TestCase):
             self.assertEqual(page.status_code, 200)
             self.assertIn("超跌主板", page.text)
             self.assertIn('name="referrer" content="no-referrer"', page.text)
-            self.assertIn('referrerpolicy="no-referrer"', page.text)
-            self.assertIn("data-theme", page.text)
-            self.assertIn("fin-bar-seg", page.text)
-            self.assertIn("favoritesView", page.text)
-            self.assertIn("bottom-nav", page.text)
-            self.assertIn("https://m.10jqka.com.cn/stockpage/hs_", page.text)
-            self.assertNotIn("wap.eastmoney.com", page.text)
-            self.assertNotIn("gu.qq.com", page.text)
-            self.assertNotIn("新版预览", page.text)
+            self.assertIn('<div id="root"></div>', page.text)
+
+            # Verify built frontend JS assets are served under /static and use Tonghuashun links
+            js_paths = re.findall(r'src="(/static/js/[^"]+\.js)"', page.text)
+            self.assertGreaterEqual(len(js_paths), 1)
+            combined_js = "\n".join(client.get(p).text for p in js_paths)
+            self.assertIn("https://m.10jqka.com.cn/stockpage/hs_", combined_js)
+            self.assertNotIn("wap.eastmoney.com", combined_js)
+            self.assertNotIn("gu.qq.com", combined_js)
 
             # Default manifest slices at >7%: 12-10 has 0 stocks, 12-11 has 1 stock
             manifest7 = client.get("/api/manifest?token=secret123").json()

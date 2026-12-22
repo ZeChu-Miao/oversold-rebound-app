@@ -3,6 +3,7 @@ import type {
   FavoriteItem,
   FavoriteSnapshot,
   FavoritesListResponse,
+  FocusResponse,
   ManifestResponse,
   NoticeDetailResponse,
 } from '../types/stock';
@@ -42,6 +43,21 @@ export function fetchManifest(threshold: number): Promise<ManifestResponse> {
 
 export function fetchDay(dateStr: string, threshold: number): Promise<DayResponse> {
   return requestJson<DayResponse>(`/api/days/${encodeURIComponent(dateStr)}?threshold=${encodeURIComponent(threshold)}`);
+}
+
+export function fetchFocus(options: {
+  date?: string;
+  threshold?: number;
+  minDays?: number;
+  includeDates?: boolean;
+} = {}): Promise<FocusResponse> {
+  const query = new URLSearchParams();
+  if (options.date) query.set('date', options.date);
+  if (options.threshold !== undefined) query.set('threshold', String(options.threshold));
+  if (options.minDays !== undefined) query.set('min_days', String(options.minDays));
+  if (options.includeDates) query.set('include_dates', 'true');
+  const qs = query.toString();
+  return requestJson<FocusResponse>(qs ? `/api/focus?${qs}` : '/api/focus');
 }
 
 export function triggerTodaySnapshot(): Promise<{ tradeDate?: string }> {

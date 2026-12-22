@@ -19,6 +19,7 @@ from pipeline.src.snapshot_provider import fetch_today_oversold_snapshot
 from pipeline.src.storage import (
     LOOKBACK_CALENDAR_DAYS,
     extract_streaks_for_date,
+    filter_consecutive_drops_with_events,
     filter_day_for_threshold,
     load_existing_data,
     screened_to_dicts,
@@ -206,6 +207,24 @@ def run_fast_daily_snapshot_and_push(
                     push_slot,
                     actual_date,
                 )
+
+        # Pre-warm risk notice cache for today's focus candidates (>6% consecutive >=2 days)
+        try:
+            focus_candidates = filter_consecutive_drops_with_events(
+                merged,
+                trade_date=actual_date,
+                threshold_pct=6.0,
+                min_consecutive_days=2,
+            )
+            if focus_candidates:
+                attach_risk_notices_to_stocks(
+                    focus_candidates,
+                    trade_date=actual_date,
+                    data_dir=config.data_dir,
+                    include_post_close=True,
+                )
+        except Exception as exc:
+            logger.debug("Focus risk notice pre-warm skipped for %s: %s", actual_date, exc)
 
         return {
             "status": "ok",

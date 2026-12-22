@@ -790,6 +790,91 @@ class FastApiEndpointTests(unittest.TestCase):
             self.assertEqual(deleted_again.status_code, 200)
             self.assertFalse(deleted_again.json()["deleted"])
 
+    def test_api_focus_filters_delisting_sorts_by_performance_and_supports_dates(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            data_dir = Path(tmp)
+            write_published_dataset(
+                data_dir,
+                {
+                    "2026-12-17": [
+                        {"code": "600001", "name": "高增股", "exchange": "SH", "close": 10.0, "preClose": 10.7, "pctChg": -6.54, "consecutiveDropDays": 1, "isOneLineLimitDown": False},
+                        {"code": "600002", "name": "低增股", "exchange": "SH", "close": 10.0, "preClose": 10.7, "pctChg": -6.54, "consecutiveDropDays": 1, "isOneLineLimitDown": False},
+                        {"code": "600003", "name": "亏损股", "exchange": "SH", "close": 10.0, "preClose": 10.8, "pctChg": -7.41, "consecutiveDropDays": 1, "isOneLineLimitDown": False},
+                        {"code": "600004", "name": "退市雷", "exchange": "SH", "close": 10.0, "preClose": 10.9, "pctChg": -8.26, "consecutiveDropDays": 1, "isOneLineLimitDown": False},
+                        {"code": "600005", "name": "单日跌", "exchange": "SH", "close": 10.0, "preClose": 10.5, "pctChg": -5.20, "consecutiveDropDays": 1, "isOneLineLimitDown": False},
+                    ],
+                    "2026-12-18": [
+                        {"code": "600001", "name": "高增股", "exchange": "SH", "close": 9.3, "preClose": 10.0, "pctChg": -7.00, "consecutiveDropDays": 2, "isOneLineLimitDown": False},
+                        {"code": "600002", "name": "低增股", "exchange": "SH", "close": 9.2, "preClose": 10.0, "pctChg": -8.00, "consecutiveDropDays": 2, "isOneLineLimitDown": False},
+                        {"code": "600003", "name": "亏损股", "exchange": "SH", "close": 9.0, "preClose": 10.0, "pctChg": -10.00, "consecutiveDropDays": 2, "isOneLineLimitDown": True},
+                        {"code": "600004", "name": "退市雷", "exchange": "SH", "close": 9.0, "preClose": 10.0, "pctChg": -10.00, "consecutiveDropDays": 2, "isOneLineLimitDown": True},
+                        {"code": "600005", "name": "单日跌", "exchange": "SH", "close": 9.2, "preClose": 10.0, "pctChg": -8.00, "consecutiveDropDays": 1, "isOneLineLimitDown": False},
+                    ],
+                },
+                drop_threshold_pct=5.0,
+            )
+            financials_path(data_dir).write_text(
+                json.dumps(
+                    {
+                        "quarters": {
+                            "600001": [
+                                {"reportDate": "2026-09-30", "period": "26Q3", "noticeDate": "2026-10-28", "netProfit": 5e8, "netProfitText": "5.00亿", "yoyPct": 60.0, "status": "growth", "dot": "🟢"},
+                                {"reportDate": "2026-06-30", "period": "26Q2", "noticeDate": "2026-08-20", "netProfit": 4e8, "netProfitText": "4.00亿", "yoyPct": 30.0, "status": "growth", "dot": "🟢"},
+                            ],
+                            "600002": [
+                                {"reportDate": "2026-09-30", "period": "26Q3", "noticeDate": "2026-10-28", "netProfit": 3e8, "netProfitText": "3.00亿", "yoyPct": 10.0, "status": "growth", "dot": "🟢"},
+                                {"reportDate": "2026-06-30", "period": "26Q2", "noticeDate": "2026-08-20", "netProfit": -1e7, "netProfitText": "-1000万", "yoyPct": -120.0, "status": "loss", "dot": "🔴"},
+                            ],
+                            "600003": [
+                                {"reportDate": "2026-09-30", "period": "26Q3", "noticeDate": "2026-10-28", "netProfit": -2e7, "netProfitText": "-2000万", "yoyPct": -150.0, "status": "loss", "dot": "🔴"},
+                            ],
+                            "600004": [
+                                {"reportDate": "2026-09-30", "period": "26Q3", "noticeDate": "2026-10-28", "netProfit": 9e8, "netProfitText": "9.00亿", "yoyPct": 99.0, "status": "growth", "dot": "🟢"},
+                            ],
+                        }
+                    },
+                    ensure_ascii=False,
+                ),
+                encoding="utf-8",
+            )
+            client = TestClient(create_app(make_test_config(data_dir)))
+
+            # Auth required
+            self.assertEqual(client.get("/api/focus").status_code, 401)
+            self.assertEqual(client.get("/api/focus?date=2099-01-01&token=secret123").status_code, 404)
+
+            def fake_risk(stocks, trade_date, data_dir, **kwargs):
+                out = []
+                for s in stocks:
+                    if s["code"] == "600004":
+                        notices = [{"category": "退市风险", "level": "high", "date": trade_date, "title": "可能被实施退市风险警示"}]
+                    elif s["code"] == "600002":
+                        notices = [{"category": "概念澄清", "level": "clarify", "date": trade_date, "title": "澄清公告"}]
+                    else:
+                        notices = []
+                    out.append({**s, "riskNotices": notices})
+                return out
+
+            with patch("server.app.attach_risk_notices_to_stocks", side_effect=fake_risk):
+                resp = client.get("/api/focus?include_dates=true&token=secret123")
+                self.assertEqual(resp.status_code, 200)
+                payload = resp.json()
+                self.assertEqual(payload["date"], "2026-12-18")
+                self.assertEqual(payload["latestDate"], "2026-12-18")
+                self.assertEqual(payload["tradingDates"], ["2026-12-18", "2026-12-17"])
+                self.assertEqual(payload["dayCounts"], {"2026-12-17": 0, "2026-12-18": 4})
+
+                # 600004 (delisting risk) silently excluded, 600005 (1-day drop) excluded
+                # Remaining sorted by performance: 600001 (2x growth) -> 600002 (1x growth, 1x loss, clarify kept) -> 600003 (loss)
+                self.assertEqual([s["code"] for s in payload["stocks"]], ["600001", "600002", "600003"])
+                self.assertEqual(len(payload["stocks"][0]["dropEvents"]), 2)
+                self.assertEqual(payload["stocks"][1]["riskNotices"][0]["category"], "概念澄清")
+
+                # Historical date query returns 0 stocks for 2026-12-17
+                hist = client.get("/api/focus?date=2026-12-17&token=secret123")
+                self.assertEqual(hist.status_code, 200)
+                self.assertEqual(hist.json()["total"], 0)
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -1,0 +1,83 @@
+.titleWrap {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+}
+
+.countPill {
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--streak-fg);
+  background: var(--streak-bg);
+  padding: 1px 7px;
+  border-radius: 999px;
+}
+
+.controls {
+  padding: 10px 14px 6px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.chips {
+  display: flex;
+  gap: 6px;
+  padding: 1px 0;
+}
+
+.chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  border: 1px solid var(--hairline);
+  background: var(--surface);
+  color: var(--text-secondary);
+  border-radius: 999px;
+  padding: 5px 11px;
+  font-size: 11.5px;
+  font-weight: 500;
+  line-height: 1.2;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background 0.15s ease, color 0.15s ease, transform 0.1s ease;
+  font-family: inherit;
+
+  &:active {
+    transform: scale(0.96);
+  }
+}
+
+.chipCount {
+  font-size: 10.5px;
+  font-weight: 600;
+  color: var(--muted);
+}
+
+.chipActive {
+  background: var(--accent);
+  color: var(--accent-fg);
+  border-color: transparent;
+  font-weight: 600;
+
+  .chipCount {
+    color: inherit;
+    opacity: 0.78;
+  }
+}
+
+.toolRow {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.finSelect {
+  height: 32px;
+  background: var(--surface);
+  font-size: 11.5px;
+  font-weight: 500;
+  color: var(--text-secondary);
+  border-radius: 9px;
+  flex-shrink: 0;
+}

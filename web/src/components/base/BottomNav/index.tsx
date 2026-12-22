@@ -1,6 +1,6 @@
 import classNames from 'classnames';
 import type { AppTab } from '../../../types/stock';
-import { CalendarIcon, StarIcon } from '../Icons';
+import { CalendarIcon, FocusIcon, StarIcon } from '../Icons';
 import styles from './index.module.less';
 
 export interface BottomNavProps {
@@ -22,6 +22,17 @@ export function BottomNav({ activeTab, favoriteCount, onChange }: BottomNavProps
             <CalendarIcon />
           </span>
           <span>每日复盘</span>
+        </button>
+
+        <button
+          type="button"
+          className={classNames(styles.tab, activeTab === 'focus' && styles.active)}
+          onClick={() => onChange('focus')}
+        >
+          <span className={styles.icon}>
+            <FocusIcon />
+          </span>
+          <span>重点关注</span>
         </button>
 
         <button

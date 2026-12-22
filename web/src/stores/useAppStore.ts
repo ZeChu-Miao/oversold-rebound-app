@@ -42,11 +42,17 @@ function resolveInitialTheme(): ThemeMode {
     : 'light';
 }
 
+function resolveInitialTab(): AppTab {
+  if (window.location.hash === '#favorites') return 'favorites';
+  if (window.location.hash === '#focus') return 'focus';
+  return 'review';
+}
+
 let toastTimer: number | null = null;
 
 export const useAppStore = create<AppStoreState>((set, get) => ({
   theme: 'light',
-  activeTab: window.location.hash === '#favorites' ? 'favorites' : 'review',
+  activeTab: resolveInitialTab(),
   toastMessage: '',
   toastSeq: 0,
   noticeModal: null,
@@ -68,7 +74,7 @@ export const useAppStore = create<AppStoreState>((set, get) => ({
   setActiveTab: (tab, updateHash = true) => {
     set({ activeTab: tab });
     if (updateHash) {
-      const nextHash = tab === 'favorites' ? '#favorites' : '';
+      const nextHash = tab === 'favorites' ? '#favorites' : tab === 'focus' ? '#focus' : '';
       if (window.location.hash !== nextHash) {
         window.history.replaceState(
           null,

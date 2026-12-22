@@ -185,3 +185,92 @@ def count_days_for_threshold(
         d: sum(1 for item in items if float(item["pctChg"]) < threshold_neg)
         for d, items in days_records.items()
     }
+
+
+def count_consecutive_drops_by_date(
+    days_records: Mapping[str, Sequence[Mapping[str, object]]],
+    threshold_pct: float = 6.0,
+    min_consecutive_days: int = 2,
+) -> Dict[str, int]:
+    """
+    O(N) single-pass count of stocks per trading date whose consecutive drop streak
+    at `pctChg < -threshold_pct` is at least `min_consecutive_days`.
+    """
+    threshold_neg = -abs(float(threshold_pct))
+    sorted_dates = sorted(days_records.keys())
+    prev_streaks: Dict[str, int] = {}
+    counts: Dict[str, int] = {}
+
+    for d in sorted_dates:
+        cur_streaks: Dict[str, int] = {}
+        hit_count = 0
+        for item in days_records[d]:
+            if float(item["pctChg"]) < threshold_neg:
+                sym = _symbol_key(item)
+                streak = prev_streaks.get(sym, 0) + 1
+                cur_streaks[sym] = streak
+                if streak >= min_consecutive_days:
+                    hit_count += 1
+        counts[d] = hit_count
+        prev_streaks = cur_streaks
+
+    return counts
+
+
+def filter_consecutive_drops_with_events(
+    days_records: Mapping[str, Sequence[Mapping[str, object]]],
+    trade_date: str,
+    threshold_pct: float = 6.0,
+    min_consecutive_days: int = 2,
+) -> List[Dict[str, object]]:
+    """
+    Return stocks on `trade_date` that have dropped strictly more than `threshold_pct`
+    for at least `min_consecutive_days` consecutive trading days, enriched with `dropEvents`
+    (newest -> oldest) covering each day in the current streak.
+    """
+    if trade_date not in days_records:
+        return []
+
+    threshold_neg = -abs(float(threshold_pct))
+    sorted_dates = sorted(days_records.keys())
+    try:
+        idx = sorted_dates.index(trade_date)
+    except ValueError:
+        return []
+
+    day_index: Dict[str, Dict[str, Mapping[str, object]]] = {}
+    for d in sorted_dates[: idx + 1]:
+        day_index[d] = {
+            _symbol_key(item): item
+            for item in days_records[d]
+            if float(item["pctChg"]) < threshold_neg
+        }
+
+    today_map = day_index[trade_date]
+    results: List[Dict[str, object]] = []
+    for sym, today_item in today_map.items():
+        events: List[Dict[str, object]] = []
+        cursor = idx
+        while cursor >= 0:
+            d = sorted_dates[cursor]
+            hit = day_index[d].get(sym)
+            if hit is None:
+                break
+            events.append(
+                {
+                    "date": d,
+                    "pctChg": round(float(hit["pctChg"]), 2),
+                    "close": round(float(hit["close"]), 2),
+                    "isOneLineLimitDown": bool(hit.get("isOneLineLimitDown", False)),
+                }
+            )
+            cursor -= 1
+
+        if len(events) >= min_consecutive_days:
+            rec = dict(today_item)
+            rec["consecutiveDropDays"] = len(events)
+            rec["dropEvents"] = events
+            results.append(rec)
+
+    results.sort(key=lambda s: (-int(s["consecutiveDropDays"]), float(s["pctChg"]), str(s["code"])))
+    return results

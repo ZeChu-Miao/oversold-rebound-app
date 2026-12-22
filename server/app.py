@@ -23,13 +23,16 @@ from pipeline.src.financials import (
 )
 from pipeline.src.risk_notices import (
     EASTMONEY_ART_CODE_RE,
+    RISK_CACHE_FILENAME,
     attach_risk_notices_to_stocks,
     fetch_notice_detail,
     invalidate_risk_cache_for_date,
     notice_detail_url,
 )
 from pipeline.src.storage import (
+    count_consecutive_drops_by_date,
     count_days_for_threshold,
+    filter_consecutive_drops_with_events,
     filter_day_for_threshold,
     load_existing_data,
 )
@@ -259,13 +262,57 @@ def create_app(config: Optional[ServerConfig] = None) -> FastAPI:
             )
         return FileResponse(index_file)
 
+    days_cache: Dict[str, object] = {"sig": None, "days": {}, "focusCounts": {}}
+    focus_hist_cache: Dict[tuple, List[Dict[str, object]]] = {}
+
+    def _compute_data_signature() -> tuple:
+        manifest_file = cfg.data_dir / "manifest.json"
+        if manifest_file.exists():
+            mstat = manifest_file.stat()
+            manifest_sig = (mstat.st_mtime_ns, mstat.st_size)
+        else:
+            manifest_sig = (0, 0)
+        months_dir = cfg.data_dir / "months"
+        if months_dir.exists():
+            month_stats = tuple(
+                (p.name, p.stat().st_mtime_ns, p.stat().st_size)
+                for p in sorted(months_dir.glob("*.json"))
+            )
+        else:
+            month_stats = ()
+        return (manifest_sig, month_stats)
+
+    def get_days_data_cached() -> tuple[Dict[str, List[Dict[str, object]]], tuple]:
+        sig = _compute_data_signature()
+        if sig != days_cache["sig"]:
+            days_cache["days"] = load_existing_data(cfg.data_dir)
+            days_cache["sig"] = sig
+            days_cache["focusCounts"] = {}
+            focus_hist_cache.clear()
+        return days_cache["days"], sig  # type: ignore[return-value]
+
+    def get_focus_day_counts_cached(
+        days_data: Dict[str, List[Dict[str, object]]],
+        threshold_pct: float,
+        min_days: int,
+    ) -> Dict[str, int]:
+        key = (threshold_pct, min_days)
+        cache_map: Dict[tuple, Dict[str, int]] = days_cache["focusCounts"]  # type: ignore[assignment]
+        if key not in cache_map:
+            cache_map[key] = count_consecutive_drops_by_date(
+                days_data,
+                threshold_pct=threshold_pct,
+                min_consecutive_days=min_days,
+            )
+        return cache_map[key]
+
     @app.get("/api/manifest", dependencies=[Depends(verify_access)])
     def api_manifest(
         threshold: Optional[float] = Query(default=None),
     ) -> Dict[str, object]:
         active_threshold = resolve_query_threshold(threshold)
         manifest = read_manifest()
-        days_data = load_existing_data(cfg.data_dir)
+        days_data, _ = get_days_data_cached()
         counts = count_days_for_threshold(days_data, active_threshold)
         return {
             **manifest,
@@ -275,14 +322,15 @@ def create_app(config: Optional[ServerConfig] = None) -> FastAPI:
             "dayCounts": counts,
         }
 
-    fin_cache: Dict[str, object] = {"mtime": -1.0, "quarters": {}, "cumulative": {}}
+    fin_cache: Dict[str, object] = {"sig": None, "quarters": {}, "cumulative": {}}
 
-    def get_financials_maps() -> tuple[Dict[str, List[Dict[str, object]]], Dict[str, List[Dict[str, object]]]]:
+    def get_financials_maps() -> tuple[Dict[str, List[Dict[str, object]]], Dict[str, List[Dict[str, object]]], tuple]:
         path = financials_path(cfg.data_dir)
         if not path.exists():
-            return {}, {}
-        mtime = path.stat().st_mtime
-        if mtime != fin_cache["mtime"]:
+            return {}, {}, (0, 0)
+        st = path.stat()
+        sig = (st.st_mtime_ns, st.st_size)
+        if sig != fin_cache["sig"]:
             store = load_financials_store(cfg.data_dir)
             quarters = store.get("quarters") or {}
             cumulative = store.get("cumulative")
@@ -290,10 +338,46 @@ def create_app(config: Optional[ServerConfig] = None) -> FastAPI:
                 cumulative = build_cumulative_map_from_raw(store.get("raw") or {})  # type: ignore[arg-type]
             fin_cache["quarters"] = quarters
             fin_cache["cumulative"] = cumulative or {}
-            fin_cache["mtime"] = mtime
+            fin_cache["sig"] = sig
         return (
             fin_cache["quarters"],  # type: ignore[return-value]
             fin_cache["cumulative"],  # type: ignore[return-value]
+            sig,
+        )
+
+    def _risk_cache_signature() -> tuple:
+        rc_path = cfg.data_dir / RISK_CACHE_FILENAME
+        if not rc_path.exists():
+            return (0, 0)
+        st = rc_path.stat()
+        return (st.st_mtime_ns, st.st_size)
+
+    def _performance_sort_key(stock: Dict[str, object]) -> tuple:
+        latest = stock.get("latestQuarter")
+        status_rank_map = {"growth": 3, "profit_down": 2, "loss": 0}
+        if isinstance(latest, dict):
+            latest_rank = status_rank_map.get(str(latest.get("status", "")), 1)
+            raw_yoy = latest.get("yoyPct")
+            latest_yoy = float(raw_yoy) if raw_yoy is not None else -1e9
+        else:
+            latest_rank = 1
+            latest_yoy = -1e9
+
+        quarters = stock.get("quarters") or []
+        growth_count = sum(
+            1 for q in quarters if isinstance(q, dict) and q.get("status") == "growth"
+        )
+        loss_count = sum(
+            1 for q in quarters if isinstance(q, dict) and q.get("status") == "loss"
+        )
+        return (
+            -latest_rank,
+            -growth_count,
+            loss_count,
+            -latest_yoy,
+            -int(stock.get("consecutiveDropDays", 1)),
+            float(stock.get("pctChg", 0.0)),
+            str(stock.get("code", "")),
         )
 
     @app.get("/api/days/{trade_date}", dependencies=[Depends(verify_access)])
@@ -302,7 +386,7 @@ def create_app(config: Optional[ServerConfig] = None) -> FastAPI:
         threshold: Optional[float] = Query(default=None),
     ) -> Dict[str, object]:
         active_threshold = resolve_query_threshold(threshold)
-        days_data = load_existing_data(cfg.data_dir)
+        days_data, _ = get_days_data_cached()
         if trade_date not in days_data:
             raise HTTPException(status_code=404, detail=f"No trading record for {trade_date}")
 
@@ -311,7 +395,7 @@ def create_app(config: Optional[ServerConfig] = None) -> FastAPI:
             trade_date,
             active_threshold,
         )
-        quarters_map, cumulative_map = get_financials_maps()
+        quarters_map, cumulative_map, _ = get_financials_maps()
         stocks = attach_financials_to_stocks(
             stocks,
             quarters_map,
@@ -334,6 +418,105 @@ def create_app(config: Optional[ServerConfig] = None) -> FastAPI:
             "riskCount": sum(1 for s in stocks if s.get("riskNotices")),
             "stocks": stocks,
         }
+
+    @app.get("/api/focus", dependencies=[Depends(verify_access)])
+    def api_focus(
+        date: Optional[str] = Query(default=None),
+        threshold: float = Query(default=6.0),
+        min_days: int = Query(default=2, ge=2, le=10),
+        include_dates: bool = Query(default=False),
+    ) -> Dict[str, object]:
+        active_threshold = resolve_query_threshold(threshold)
+        days_data, data_sig = get_days_data_cached()
+        if not days_data:
+            empty_resp: Dict[str, object] = {
+                "date": "",
+                "latestDate": "",
+                "thresholdPct": active_threshold,
+                "minConsecutiveDays": min_days,
+                "total": 0,
+                "stocks": [],
+            }
+            if include_dates:
+                empty_resp["tradingDates"] = []
+                empty_resp["dayCounts"] = {}
+            return empty_resp
+
+        sorted_dates = sorted(days_data.keys())
+        latest_date = sorted_dates[-1]
+        target_date = (date or "").strip() or latest_date
+        if target_date not in days_data:
+            raise HTTPException(status_code=404, detail=f"No trading record for {target_date}")
+
+        quarters_map, cumulative_map, fin_sig = get_financials_maps()
+        is_historical = target_date < latest_date
+        hist_key = (
+            data_sig,
+            fin_sig,
+            _risk_cache_signature(),
+            target_date,
+            active_threshold,
+            min_days,
+        )
+
+        if is_historical and hist_key in focus_hist_cache:
+            stocks = focus_hist_cache[hist_key]
+        else:
+            stocks = filter_consecutive_drops_with_events(
+                days_data,
+                trade_date=target_date,
+                threshold_pct=active_threshold,
+                min_consecutive_days=min_days,
+            )
+            if stocks:
+                stocks = attach_financials_to_stocks(
+                    stocks,
+                    quarters_map,
+                    target_date,
+                    cumulative_by_code=cumulative_map,
+                )
+                stocks = attach_risk_notices_to_stocks(
+                    stocks,
+                    trade_date=target_date,
+                    data_dir=cfg.data_dir,
+                    include_post_close=(target_date == latest_date),
+                )
+                stocks = [
+                    s
+                    for s in stocks
+                    if not any(
+                        isinstance(n, dict) and n.get("category") == "退市风险"
+                        for n in (s.get("riskNotices") or [])
+                    )
+                ]
+                stocks.sort(key=_performance_sort_key)
+
+            if is_historical:
+                if len(focus_hist_cache) >= 64:
+                    focus_hist_cache.clear()
+                # Re-read risk cache signature after fetch so future hits remain strictly consistent
+                final_hist_key = (
+                    data_sig,
+                    fin_sig,
+                    _risk_cache_signature(),
+                    target_date,
+                    active_threshold,
+                    min_days,
+                )
+                focus_hist_cache[final_hist_key] = stocks
+
+        resp: Dict[str, object] = {
+            "date": target_date,
+            "latestDate": latest_date,
+            "thresholdPct": active_threshold,
+            "minConsecutiveDays": min_days,
+            "total": len(stocks),
+            "stocks": stocks,
+        }
+        if include_dates:
+            resp["tradingDates"] = list(reversed(sorted_dates))
+            resp["dayCounts"] = get_focus_day_counts_cached(days_data, active_threshold, min_days)
+        return resp
 
     @app.get("/api/notices/{art_code}", dependencies=[Depends(verify_access)])
     def api_notice_detail(
@@ -368,7 +551,7 @@ def create_app(config: Optional[ServerConfig] = None) -> FastAPI:
         as_of_date = str(manifest.get("latestDate") or "").strip() or datetime.now(CST).date().isoformat()
 
         if include_details and items:
-            quarters_map, cumulative_map = get_financials_maps()
+            quarters_map, cumulative_map, _ = get_financials_maps()
             items = attach_financials_to_stocks(
                 items,
                 quarters_map,

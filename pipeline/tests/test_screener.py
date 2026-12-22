@@ -17,7 +17,9 @@ from pipeline.src.snapshot_provider import (
     parse_tencent_realtime_date,
 )
 from pipeline.src.storage import (
+    count_consecutive_drops_by_date,
     extract_streaks_for_date,
+    filter_consecutive_drops_with_events,
     load_existing_data,
     screened_to_dicts,
     write_published_dataset,
@@ -164,6 +166,34 @@ class ScreenerStrategyTests(unittest.TestCase):
         sina = 'var hq_str_sh000001="上证指数,3630,3629,3632,3648,3622,0,0,517,714,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,2026-12-14,15:35:57,00,";'
         self.assertEqual(parse_tencent_realtime_date(qq), "2026-12-14")
         self.assertEqual(parse_sina_realtime_date(sina), "2026-12-14")
+
+    def test_consecutive_drop_events_and_linear_date_counts(self) -> None:
+        days = {
+            "2026-12-16": [
+                {"code": "600001", "name": "A", "exchange": "SH", "close": 9.3, "pctChg": -6.5, "isOneLineLimitDown": False},
+                {"code": "000001", "name": "B", "exchange": "SZ", "close": 9.4, "pctChg": -6.2, "isOneLineLimitDown": False},
+            ],
+            "2026-12-17": [
+                {"code": "600001", "name": "A", "exchange": "SH", "close": 8.6, "pctChg": -7.5, "isOneLineLimitDown": False},
+                # B dropped only -5.5% (breaks >6% streak!)
+                {"code": "000001", "name": "B", "exchange": "SZ", "close": 8.9, "pctChg": -5.5, "isOneLineLimitDown": False},
+            ],
+            "2026-12-18": [
+                {"code": "600001", "name": "A", "exchange": "SH", "close": 7.8, "pctChg": -9.3, "isOneLineLimitDown": True},
+                # B dropped >6% again today, but not consecutive (only 1 day streak)
+                {"code": "000001", "name": "B", "exchange": "SZ", "close": 8.2, "pctChg": -7.8, "isOneLineLimitDown": False},
+            ],
+        }
+        counts = count_consecutive_drops_by_date(days, threshold_pct=6.0, min_consecutive_days=2)
+        self.assertEqual(counts, {"2026-12-16": 0, "2026-12-17": 1, "2026-12-18": 1})
+
+        hits = filter_consecutive_drops_with_events(days, "2026-12-18", threshold_pct=6.0, min_consecutive_days=2)
+        self.assertEqual([h["code"] for h in hits], ["600001"])
+        self.assertEqual(hits[0]["consecutiveDropDays"], 3)
+        self.assertEqual(
+            [ev["date"] for ev in hits[0]["dropEvents"]],
+            ["2026-12-18", "2026-12-17", "2026-12-16"],
+        )
 
 
 if __name__ == "__main__":

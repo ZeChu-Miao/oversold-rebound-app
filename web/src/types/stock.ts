@@ -109,9 +109,33 @@ export interface NoticeDetailResponse {
   error?: string;
 }
 
-export type AppTab = 'review' | 'favorites';
+export interface FocusDropEvent {
+  date: string;
+  pctChg: number;
+  close: number;
+  isOneLineLimitDown: boolean;
+}
+
+export interface FocusStock extends StockRecord {
+  dropEvents?: FocusDropEvent[];
+}
+
+export interface FocusResponse {
+  date: string;
+  latestDate: string;
+  thresholdPct: number;
+  minConsecutiveDays: number;
+  total: number;
+  stocks: FocusStock[];
+  tradingDates?: string[];
+  dayCounts?: Record<string, number>;
+}
+
+export type AppTab = 'review' | 'focus' | 'favorites';
 export type ThemeMode = 'light' | 'dark';
 export type ReviewFilterMode = 'ALL' | 'FAV' | 'STREAK' | 'LIMIT' | 'NO_LIMIT' | 'NO_RISK' | 'HAS_RISK';
+export type FocusFilterMode = 'ALL' | 'NO_RISK';
 export type FinFilterMode = 'ALL' | 'LATEST_GROWTH' | 'ALL_PROFIT' | 'NO_LATEST_LOSS';
 export type ReviewSortMode = 'DROP' | 'STREAK';
+export type FocusSortMode = 'PERF' | 'STREAK' | 'DROP';
 export type FavoriteSortMode = 'ADDED' | 'CODE';

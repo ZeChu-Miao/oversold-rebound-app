@@ -4,6 +4,7 @@ import { BottomNav } from './components/base/BottomNav';
 import { Toast } from './components/base/Toast';
 import { NoticeModal } from './components/business/NoticeModal';
 import { FavoritesPage } from './pages/FavoritesPage';
+import { FocusPage } from './pages/FocusPage';
 import { ReviewPage } from './pages/ReviewPage';
 import { useAppStore } from './stores/useAppStore';
 import { useFavoritesStore } from './stores/useFavoritesStore';
@@ -36,6 +37,7 @@ export function App() {
         <div style={{ display: activeTab === 'review' ? 'block' : 'none' }}>
           <ReviewPage />
         </div>
+        {activeTab === 'focus' && <FocusPage />}
         {activeTab === 'favorites' && <FavoritesPage />}
       </div>
 

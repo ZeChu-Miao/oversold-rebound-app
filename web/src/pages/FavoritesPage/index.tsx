@@ -8,6 +8,18 @@ import type { FavoriteSortMode } from '../../types/stock';
 import { copyTextToClipboard } from '../../utils/format';
 import styles from './index.module.less';
 
+const SORT_LABELS: Record<FavoriteSortMode, string> = {
+  ADDED: '最新收藏 ↓',
+  LIVE_PCT: '今日涨幅 ↓',
+  CODE: '代码 ↑',
+};
+
+const NEXT_SORT: Record<FavoriteSortMode, FavoriteSortMode> = {
+  ADDED: 'LIVE_PCT',
+  LIVE_PCT: 'CODE',
+  CODE: 'ADDED',
+};
+
 export function FavoritesPage() {
   const theme = useAppStore((s) => s.theme);
   const toggleTheme = useAppStore((s) => s.toggleTheme);
@@ -40,6 +52,11 @@ export function FavoritesPage() {
     });
     return list.slice().sort((a, b) => {
       if (sortMode === 'CODE') return String(a.code).localeCompare(String(b.code));
+      if (sortMode === 'LIVE_PCT') {
+        const aPct = a.liveQuote?.pctChg ?? -999;
+        const bPct = b.liveQuote?.pctChg ?? -999;
+        return bPct - aPct || String(a.code).localeCompare(String(b.code));
+      }
       return String(b.addedAt || '').localeCompare(String(a.addedAt || ''));
     });
   }, [items, searchQuery, sortMode]);
@@ -72,6 +89,14 @@ export function FavoritesPage() {
             <button
               type="button"
               className="icon-btn"
+              disabled={loadingDetails}
+              onClick={() => void loadFavorites(true)}
+            >
+              {loadingDetails ? '…' : '刷新'}
+            </button>
+            <button
+              type="button"
+              className="icon-btn"
               onClick={toggleTheme}
               aria-label="切换深浅色"
             >
@@ -92,15 +117,15 @@ export function FavoritesPage() {
         <button
           type="button"
           className="sort-btn"
-          onClick={() => setSortMode((m) => (m === 'ADDED' ? 'CODE' : 'ADDED'))}
+          onClick={() => setSortMode((m) => NEXT_SORT[m])}
         >
-          {sortMode === 'ADDED' ? '最新收藏 ↓' : '代码 ↑'}
+          {SORT_LABELS[sortMode]}
         </button>
       </div>
 
       <div className="stock-list">
         {loadingDetails && (
-          <div className={styles.syncHint}>正在更新最新财报与近14天公告…</div>
+          <div className={styles.syncHint}>正在更新实时行情、财报与近14天公告…</div>
         )}
         {filteredItems.length === 0 ? (
           <div className="empty-state">

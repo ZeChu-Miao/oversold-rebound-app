@@ -14,6 +14,7 @@ from pipeline.src.screener import (
 )
 from pipeline.src.snapshot_provider import (
     parse_sina_realtime_date,
+    parse_tencent_batch_quotes,
     parse_tencent_realtime_date,
 )
 from pipeline.src.storage import (
@@ -166,6 +167,18 @@ class ScreenerStrategyTests(unittest.TestCase):
         sina = 'var hq_str_sh000001="上证指数,3630,3629,3632,3648,3622,0,0,517,714,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,2026-12-14,15:35:57,00,";'
         self.assertEqual(parse_tencent_realtime_date(qq), "2026-12-14")
         self.assertEqual(parse_sina_realtime_date(sina), "2026-12-14")
+
+        batch = (
+            'v_sh600519="1~贵州茅台~600519~1522.50~1450.00~1460.00' + "~0" * 24 + '~20261223103900~72.50~5.00";\n'
+            'v_sz000002="51~万科A~000002~0.00~6.84~0.00' + "~0" * 24 + '~20261223092000~0.00~0.00";\n'
+        )
+        parsed = parse_tencent_batch_quotes(batch)
+        self.assertEqual(parsed["600519"]["price"], 1522.5)
+        self.assertEqual(parsed["600519"]["pctChg"], 5.0)
+        self.assertEqual(parsed["600519"]["quoteTime"], "12-23 10:39")
+        # Suspended / pre-open 0.00 falls back to preClose with 0.0%
+        self.assertEqual(parsed["000002"]["price"], 6.84)
+        self.assertEqual(parsed["000002"]["pctChg"], 0.0)
 
     def test_consecutive_drop_events_and_linear_date_counts(self) -> None:
         days = {

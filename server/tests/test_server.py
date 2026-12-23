@@ -747,27 +747,40 @@ class FastApiEndpointTests(unittest.TestCase):
                 self.assertEqual(light.json()["total"], 1)
                 self.assertEqual(mock_risk.call_count, 0)
 
-            # Detailed listing enriches both latest financials and risk notices
-            with patch(
-                "server.app.attach_risk_notices_to_stocks",
-                side_effect=lambda stocks, trade_date, data_dir, **kwargs: [
-                    {
-                        **s,
-                        "riskNotices": [
-                            {
-                                "category": "概念澄清",
-                                "level": "clarify",
-                                "date": trade_date,
-                                "title": "澄清公告",
-                                "excerpt": "暂未产生相关收入",
-                                "url": "",
-                                "artCode": "AN20261218000001",
-                            }
-                        ],
-                    }
-                    for s in stocks
-                ],
-            ) as mock_risk:
+            # Detailed listing enriches financials, risk notices, and realtime quotes
+            with (
+                patch(
+                    "server.app.attach_risk_notices_to_stocks",
+                    side_effect=lambda stocks, trade_date, data_dir, **kwargs: [
+                        {
+                            **s,
+                            "riskNotices": [
+                                {
+                                    "category": "概念澄清",
+                                    "level": "clarify",
+                                    "date": trade_date,
+                                    "title": "澄清公告",
+                                    "excerpt": "暂未产生相关收入",
+                                    "url": "",
+                                    "artCode": "AN20261218000001",
+                                }
+                            ],
+                        }
+                        for s in stocks
+                    ],
+                ) as mock_risk,
+                patch(
+                    "server.app.fetch_realtime_quotes",
+                    return_value={
+                        "600519": {
+                            "price": 1522.5,
+                            "preClose": 1450.0,
+                            "pctChg": 5.0,
+                            "quoteTime": "12-23 10:39",
+                        }
+                    },
+                ) as mock_quotes,
+            ):
                 detailed = client.get("/api/favorites?include_details=true&token=secret123")
                 self.assertEqual(detailed.status_code, 200)
                 payload = detailed.json()
@@ -778,7 +791,11 @@ class FastApiEndpointTests(unittest.TestCase):
                 self.assertEqual(fav["latestQuarter"]["period"], "26Q3")
                 self.assertEqual(fav["latestCumulative"]["period"], "2026三季报")
                 self.assertEqual(fav["riskNotices"][0]["category"], "概念澄清")
+                self.assertEqual(fav["liveQuote"]["price"], 1522.5)
+                self.assertEqual(fav["liveQuote"]["pctChg"], 5.0)
+                self.assertEqual(fav["liveQuote"]["sinceAddedPct"], 5.0)
                 self.assertEqual(mock_risk.call_count, 1)
+                self.assertEqual(mock_quotes.call_count, 1)
 
             # Delete favorite (and idempotent second delete)
             deleted = client.delete("/api/favorites/600519?token=secret123")

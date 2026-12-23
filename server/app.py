@@ -29,6 +29,7 @@ from pipeline.src.risk_notices import (
     invalidate_risk_cache_for_date,
     notice_detail_url,
 )
+from pipeline.src.snapshot_provider import fetch_realtime_quotes
 from pipeline.src.storage import (
     count_consecutive_drops_by_date,
     count_days_for_threshold,
@@ -582,6 +583,27 @@ def create_app(config: Optional[ServerConfig] = None) -> FastAPI:
                 data_dir=cfg.data_dir,
                 include_post_close=True,
             )
+            live_quotes = fetch_realtime_quotes(
+                [(str(it.get("exchange", "")), str(it.get("code", ""))) for it in items]
+            )
+            for it in items:
+                code = str(it.get("code", ""))
+                q = live_quotes.get(code)
+                if not q:
+                    continue
+                quote_entry = dict(q)
+                snap = it.get("snapshot")
+                snap_close = (
+                    float(snap["close"])
+                    if isinstance(snap, dict) and snap.get("close") is not None
+                    else 0.0
+                )
+                live_price = float(quote_entry["price"])
+                if snap_close > 0 and live_price > 0:
+                    quote_entry["sinceAddedPct"] = round(
+                        (live_price - snap_close) / snap_close * 100.0, 2
+                    )
+                it["liveQuote"] = quote_entry
 
         return {
             "asOfDate": as_of_date,

@@ -28,9 +28,38 @@ export function FavoriteCard({
   const [saving, setSaving] = useState(false);
 
   const snap = item.snapshot || null;
-  const hasPct = snap !== null && snap.pctChg !== undefined && snap.pctChg !== null;
-  const pctParts = hasPct ? splitPct(Number(snap.pctChg)) : null;
+  const live = item.liveQuote || null;
+
+  const displayPct =
+    live !== null
+      ? live.pctChg
+      : snap !== null && snap.pctChg !== undefined && snap.pctChg !== null
+        ? Number(snap.pctChg)
+        : null;
+
+  const displayPrice =
+    live !== null
+      ? live.price
+      : snap !== null && snap.close !== undefined && snap.close !== null
+        ? Number(snap.close)
+        : null;
+
+  const pctParts = displayPct !== null ? splitPct(displayPct) : null;
+  const pctSignPrefix = displayPct !== null && displayPct > 0 ? '+' : '';
+  const pctToneClass =
+    displayPct === null
+      ? ''
+      : displayPct > 0
+        ? styles.pctRise
+        : displayPct === 0
+          ? styles.pctFlat
+          : '';
+
+  const sincePct = live?.sinceAddedPct;
+  const hasSincePct = sincePct !== undefined && sincePct !== null;
+
   const showStreak = snap !== null && Number(snap.consecutiveDropDays) >= 2;
+  const hasTags = showStreak || Boolean(snap?.isOneLineLimitDown) || hasSincePct;
 
   const handleStartEdit = () => {
     setDraftNote(item.note || '');
@@ -44,6 +73,12 @@ export function FavoriteCard({
     if (ok) setEditing(false);
   };
 
+  const dateBtnText = item.addedDate
+    ? snap?.close !== undefined && snap?.close !== null
+      ? `收于 ${item.addedDate.slice(5)} · ${Number(snap.close).toFixed(2)}`
+      : `收于 ${item.addedDate.slice(5)}`
+    : '';
+
   return (
     <div className="stock-card">
       <div className={cardStyles.cardMain}>
@@ -55,8 +90,21 @@ export function FavoriteCard({
                 {item.exchange === 'SH' ? 'SH' : 'SZ'} {item.code}
               </span>
             </div>
-            {(showStreak || snap?.isOneLineLimitDown) && (
-              <div className={cardStyles.tags}>
+            {hasTags && (
+              <div className={styles.tags || cardStyles.tags}>
+                {hasSincePct && (
+                  <span
+                    className={classNames(
+                      styles.sinceTag,
+                      'num',
+                      sincePct > 0 && styles.sinceRise,
+                      sincePct < 0 && styles.sinceDrop,
+                    )}
+                  >
+                    收藏至今 {sincePct > 0 ? '+' : ''}
+                    {sincePct.toFixed(1)}%
+                  </span>
+                )}
                 {showStreak && (
                   <span className={classNames(cardStyles.tag, cardStyles.tagStreak)}>
                     收时连续{snap?.consecutiveDropDays}天
@@ -71,13 +119,16 @@ export function FavoriteCard({
           <div className={cardStyles.cardRight}>
             {pctParts ? (
               <>
-                <span className={classNames(cardStyles.pctWrap, 'num')}>
-                  <span className={cardStyles.pctInt}>{pctParts.intPart}</span>
+                <span className={classNames(cardStyles.pctWrap, pctToneClass, 'num')}>
+                  <span className={cardStyles.pctInt}>
+                    {pctSignPrefix}
+                    {pctParts.intPart}
+                  </span>
                   <span className={cardStyles.pctDec}>{pctParts.decPart}</span>
                 </span>
-                {snap?.close !== undefined && snap?.close !== null && (
+                {displayPrice !== null && (
                   <div className={classNames(cardStyles.closeHint, 'num')}>
-                    收 {Number(snap.close).toFixed(2)} &rsaquo;
+                    {live ? '现' : '收'} {displayPrice.toFixed(2)} &rsaquo;
                   </div>
                 )}
               </>
@@ -143,7 +194,7 @@ export function FavoriteCard({
               className={classNames(styles.dateBtn, 'num')}
               onClick={() => onJumpDate(item.addedDate || '')}
             >
-              收于 {item.addedDate.slice(5)} &rsaquo;
+              {dateBtnText} &rsaquo;
             </button>
           )}
         </div>

@@ -54,6 +54,14 @@ export interface FavoriteSnapshot {
   isOneLineLimitDown?: boolean;
 }
 
+export interface LiveQuote {
+  price: number;
+  preClose?: number;
+  pctChg: number;
+  quoteTime?: string;
+  sinceAddedPct?: number;
+}
+
 export interface FavoriteItem {
   code: string;
   exchange: 'SH' | 'SZ' | string;
@@ -62,6 +70,7 @@ export interface FavoriteItem {
   addedAt?: string;
   updatedAt?: string;
   snapshot?: FavoriteSnapshot | null;
+  liveQuote?: LiveQuote | null;
   note?: string;
   quarters?: QuarterRecord[];
   latestQuarter?: QuarterRecord | null;
@@ -138,4 +147,4 @@ export type FocusFilterMode = 'ALL' | 'NO_RISK';
 export type FinFilterMode = 'ALL' | 'LATEST_GROWTH' | 'ALL_PROFIT' | 'NO_LATEST_LOSS';
 export type ReviewSortMode = 'DROP' | 'STREAK';
 export type FocusSortMode = 'PERF' | 'STREAK' | 'DROP';
-export type FavoriteSortMode = 'ADDED' | 'CODE';
+export type FavoriteSortMode = 'ADDED' | 'LIVE_PCT' | 'CODE';

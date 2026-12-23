@@ -3,7 +3,7 @@ from __future__ import annotations
 import logging
 import re
 import time
-from typing import Dict, List, Optional, Tuple
+from typing import Dict, List, Optional, Sequence, Tuple
 
 import requests
 
@@ -72,6 +72,84 @@ def parse_sina_realtime_date(body: str) -> str:
     if len(parts) <= 30 or not re.fullmatch(r"\d{4}-\d{2}-\d{2}", parts[30].strip()):
         raise ValueError(f"Missing date field in Sina quote: {body[:120]}")
     return parts[30].strip()
+
+
+def parse_tencent_batch_quotes(body: str) -> Dict[str, Dict[str, object]]:
+    """
+    Parse batch Tencent realtime quotes `v_sh600519="1~贵州茅台~600519~1455.00~1450.00~...";`.
+    Returns {code: {price, preClose, pctChg, quoteTime}}.
+    """
+    quotes: Dict[str, Dict[str, object]] = {}
+    for match in re.finditer(r'v_(?:sh|sz)(\d{6})="([^"]*)"', body):
+        code = match.group(1)
+        raw = match.group(2)
+        if not raw:
+            continue
+        parts = raw.split("~")
+        if len(parts) <= 32:
+            continue
+        try:
+            price = float(parts[3])
+            pre_close = float(parts[4])
+            pct_chg = float(parts[32])
+        except ValueError:
+            continue
+        if price <= 0 and pre_close > 0:
+            price = pre_close
+            pct_chg = 0.0
+        if price <= 0:
+            continue
+        raw_ts = parts[30].strip() if len(parts) > 30 else ""
+        quote_time = ""
+        if len(raw_ts) >= 14 and raw_ts[:14].isdigit():
+            quote_time = f"{raw_ts[4:6]}-{raw_ts[6:8]} {raw_ts[8:10]}:{raw_ts[10:12]}"
+        quotes[code] = {
+            "price": round(price, 2),
+            "preClose": round(pre_close, 2),
+            "pctChg": round(pct_chg, 2),
+            "quoteTime": quote_time,
+        }
+    return quotes
+
+
+def fetch_realtime_quotes(
+    symbols: Sequence[Tuple[str, str]],
+    timeout: float = 6.0,
+) -> Dict[str, Dict[str, object]]:
+    """
+    Batch-fetch realtime quotes for [(exchange, code), ...] via Tencent qt.gtimg.cn.
+    Returns {code: {price, preClose, pctChg, quoteTime}}. Fails gracefully to {}.
+    """
+    clean_keys: List[str] = []
+    seen: set[str] = set()
+    for exchange, code in symbols:
+        c = str(code or "").strip()
+        if len(c) != 6 or not c.isdigit() or c in seen:
+            continue
+        seen.add(c)
+        prefix = "sh" if str(exchange or "").strip().upper() == "SH" else "sz"
+        clean_keys.append(f"{prefix}{c}")
+
+    if not clean_keys:
+        return {}
+
+    quotes: Dict[str, Dict[str, object]] = {}
+    chunk_size = 60
+    for i in range(0, len(clean_keys), chunk_size):
+        chunk = clean_keys[i : i + chunk_size]
+        url = f"https://qt.gtimg.cn/q={','.join(chunk)}"
+        try:
+            resp = requests.get(
+                url,
+                headers={"User-Agent": SINA_HEADERS["User-Agent"], "Connection": "close"},
+                timeout=timeout,
+            )
+            resp.raise_for_status()
+            resp.encoding = "gbk"
+            quotes.update(parse_tencent_batch_quotes(resp.text))
+        except Exception as exc:
+            logger.warning("Tencent batch realtime quote fetch failed: %s", exc)
+    return quotes
 
 
 def _get_json_with_retry(
